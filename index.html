@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MedRep</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mu:#667585;--pr:#0f766e;--pt:#fff;--bd:#dde3e9;--er:#b91c1c}
+  @media (prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--tx:#e8eef3;--mu:#93a2b0;--pr:#2dd4bf;--pt:#06201d;--bd:#2b3743;--er:#f87171}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;
+       padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+  main{max-width:640px;margin:0 auto;padding:12px 0}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+  h1{font-size:20px;margin:8px 0 12px} h3{margin:0 0 10px;font-size:15px}
+  input,button{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px}
+  input{background:var(--bg);color:var(--tx)}
+  button{background:var(--pr);color:var(--pt);font-weight:600;border:0;cursor:pointer}
+  button.ghost{background:transparent;color:var(--pr);border:1px solid var(--pr)}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}
+  .row:last-child{border:0}
+  .mu{color:var(--mu);font-size:13px}
+  .err{color:var(--er);font-size:14px;margin:6px 0}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>⚕ MedRep</h1>
+
+  <!-- شاشة تسجيل الدخول -->
+  <section id="loginBox" class="card">
+    <h3>تسجيل الدخول</h3>
+    <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+    <input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+    <button id="loginBtn">دخول</button>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <!-- شاشة التطبيق بعد الدخول -->
+  <section id="appBox" class="hide">
+    <div class="card">
+      <h3 id="who"></h3>
+      <div id="orgName" class="mu"></div>
+    </div>
+    <div class="card">
+      <h3>العملاء المسموح لي برؤيتهم</h3>
+      <div id="customers"></div>
+    </div>
+    <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
+    <div id="appErr" class="err"></div>
+  </section>
+</main>
+
+<!-- مكتبة Supabase (نسخة محددة) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// 1) الاتصال بقاعدة البيانات (المفتاح العام آمن، والحماية داخل القاعدة نفسها)
+const SUPABASE_URL = "https://zpinhwxuwfacfjilkmbc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Yq7HDbzmQAho626JlO9TQQ_gCVE6RvX";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (id) => document.getElementById(id);
+const ROLES = {admin:"مدير المكتب", supervisor:"مشرف", rep:"مندوب", office:"موظف مكتب", warehouse:"موظف مذخر"};
+const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", hospital:"مستشفى"};
+
+// 2) تسجيل الدخول
+$("loginBtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  const { error } = await db.auth.signInWithPassword({
+    email: $("email").value.trim(),
+    password: $("password").value
+  });
+  if (error) { $("loginErr").textContent = "تعذر الدخول: " + error.message; return; }
+  showApp();
+};
+
+// 3) تسجيل الخروج
+$("logoutBtn").onclick = async () => { await db.auth.signOut(); showLogin(); };
+
+function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList.remove("hide"); }
+
+// 4) عرض التطبيق: نطلب البيانات والقاعدة تقرر ما يحق لهذا المستخدم رؤيته
+async function showApp(){
+  $("loginBox").classList.add("hide");
+  $("appBox").classList.remove("hide");
+  $("appErr").textContent = "";
+
+  const { data: { user } } = await db.auth.getUser();
+
+  // ملفي الشخصي + اسم مكتبي
+  const me = await db.from("profiles")
+    .select("full_name, role, organizations(name)")
+    .eq("id", user.id).single();
+  if (me.error) { $("appErr").textContent = "خطأ في الملف الشخصي: " + me.error.message; return; }
+  $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
+  $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
+
+  // العملاء (الحماية في القاعدة تُظهر للمندوب عملاء منطقته فقط)
+  const cs = await db.from("customers")
+    .select("name, kind, territories(name, provinces(name))")
+    .order("name");
+  if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
+
+  const box = $("customers");
+  box.textContent = "";
+  if (!cs.data.length) { box.textContent = "لا يوجد عملاء."; return; }
+  cs.data.forEach((c) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const a = document.createElement("span");
+    a.textContent = c.name;
+    const b = document.createElement("span");
+    b.className = "mu";
+    const t = c.territories;
+    b.textContent = (KINDS[c.kind] || c.kind) + (t ? " · " + (t.provinces ? t.provinces.name : "") + " – " + t.name : "");
+    row.append(a, b);
+    box.append(row);
+  });
+}
+
+// 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة
+db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
+</script>
+</body>
+</html>
