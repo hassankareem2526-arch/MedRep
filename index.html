@@ -28,6 +28,12 @@
   textarea{min-height:80px}
   .warn{color:#b45309;font-weight:700}
   #visitTimer{font-size:22px;font-weight:700;margin:6px 0}
+  .r3{display:flex;gap:8px} .r3 input{margin-bottom:8px}
+  .oc{border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:10px}
+  .oc .row{border:0;padding:2px 0}
+  .st{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 8px;font-weight:600}
+  .s-new{color:#b45309}.s-preparing{color:#2563eb}.s-released{color:var(--pr)}.s-delivered{color:var(--ok)}.s-cancelled{color:var(--er)}
+  .oi{font-size:14px;padding:2px 0}
   button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
@@ -81,6 +87,30 @@
       <div class="mu">أثناء الدوام أبقِ هذه الصفحة مفتوحة. لا يعمل التتبع والشاشة مغلقة في هذه النسخة.</div>
     </div>
 
+    <div id="orderBox" class="card hide">
+      <h3>طلبية جديدة للمذخر</h3>
+      <select id="ordCust"></select>
+      <select id="ordProd"></select>
+      <div id="ordAvail" class="mu"></div>
+      <div class="r3">
+        <input id="ordQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+        <input id="ordBonus" type="number" min="0" inputmode="numeric" placeholder="بونص">
+        <input id="ordDisc" type="number" min="0" max="100" inputmode="decimal" placeholder="خصم %">
+      </div>
+      <button id="ordAdd" class="ghost">+ إضافة للطلبية</button>
+      <div id="ordCart"></div>
+      <textarea id="ordNotes" placeholder="ملاحظات للمذخر (اختياري)"></textarea>
+      <button id="ordSend" class="hide">إرسال للمذخر</button>
+      <div id="ordMsg" class="err"></div>
+    </div>
+    <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
+    <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
+    <div id="offBox" class="card hide"><h3>🔔 آخر الطلبيات من المندوبين</h3><div id="offOrders"></div></div>
+    <div id="monthBox" class="card hide">
+      <h3>تقرير الشهر</h3>
+      <div class="row"><button id="mPrev" class="sm ghost">السابق ▶</button><b id="mLabel"></b><button id="mNext" class="sm ghost">◀ التالي</button></div>
+      <div id="monthRows"></div>
+    </div>
     <div class="card">
       <h3>العملاء المسموح لي برؤيتهم</h3>
       <div id="customers"></div>
@@ -125,7 +155,7 @@ $("loginBtn").onclick = async () => {
   showApp();
 };
 $("logoutBtn").onclick = async () => {
-  stopTracking(); await db.auth.signOut();
+  stopTracking(); stopPolling(); await db.auth.signOut();
   state.shift = null; state.visit = null; state.visits = []; state._sid = undefined;
   showLogin();
 };
@@ -151,12 +181,13 @@ async function showApp(){
   else { $("repBox").classList.add("hide"); $("reportBox").classList.add("hide"); }
 
   await loadCustomers();
+  await setupRole();
 }
 
 async function loadCustomers(){
   const cs = await db.from("customers").select("id, name, kind, territories(name, provinces(name))").order("name");
   if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
-  state.customers = cs.data;
+  state.customers = cs.data; fillOrderCustomers();
   renderCustomers();
 }
 
@@ -374,6 +405,206 @@ $("reportBtn").onclick = async () => {
   await loadReport();
   $("reportMsg").textContent = "تم إرسال التقرير ✓";
 };
+
+// ===== 6) الطلبيات =====
+const STATUS = { new:"جديدة", preparing:"قيد التجهيز", released:"تم التخريج", delivered:"مسلّمة", cancelled:"ملغاة" };
+const fmtMoney = (n) => Number(n || 0).toLocaleString("ar-IQ") + " د.ع";
+const show = (id, on) => $(id).classList.toggle("hide", !on);
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); }));
+const fmtDT = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day:"numeric", month:"numeric" }) + " " + fmtTime(iso);
+const ORDER_SEL = "id, order_no, status, total, notes, created_at, rep_id, customers(name), order_items(qty, bonus_qty, discount_pct, unit_price, products(name))";
+const MANAGER_ROLES = ["admin", "office", "supervisor"];
+let pollId = null;
+state.cart = []; state.clientId = null; state.names = {}; state.avail = null; state.products = [];
+
+// بطاقة طلبية: نفس التفاصيل يراها المندوب والمذخر والمكتب
+function orderCard(o, title, sub){
+  const c = document.createElement("div"); c.className = "oc";
+  const head = document.createElement("div"); head.className = "row";
+  const t = document.createElement("b"); t.textContent = title;
+  const st = document.createElement("span"); st.className = "st s-" + o.status; st.textContent = STATUS[o.status] || o.status;
+  head.append(t, st); c.append(head);
+  const m = document.createElement("div"); m.className = "mu"; m.textContent = (sub ? sub + " · " : "") + fmtDT(o.created_at); c.append(m);
+  (o.order_items || []).forEach((i) => {
+    const d = document.createElement("div"); d.className = "oi";
+    d.textContent = (i.products ? i.products.name : "") + " ×" + i.qty
+      + (i.bonus_qty > 0 ? " + بونص " + i.bonus_qty : "")
+      + (Number(i.discount_pct) > 0 ? " · خصم " + Number(i.discount_pct) + "%" : " · بدون خصم");
+    c.append(d);
+  });
+  const tot = document.createElement("div"); tot.style.fontWeight = "700"; tot.style.marginTop = "4px";
+  tot.textContent = "الإجمالي: " + fmtMoney(o.total); c.append(tot);
+  if (o.notes) { const n = document.createElement("div"); n.className = "mu"; n.textContent = "ملاحظات: " + o.notes; c.append(n); }
+  return c;
+}
+function actionBtn(label, cls, fn){ const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
+
+// ---- المندوب: نموذج الطلبية ----
+const setOMsg = (t) => { $("ordMsg").className = "err"; $("ordMsg").textContent = t || ""; };
+
+async function loadOrderForm(){
+  const p = await db.from("products").select("id, name, unit_price").eq("is_active", true).order("name");
+  if (p.error) { setOMsg("خطأ في المنتجات: " + p.error.message); return; }
+  state.products = p.data;
+  const sel = $("ordProd"); sel.textContent = "";
+  p.data.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " – " + fmtMoney(x.unit_price); sel.append(o); });
+  await refreshAvail(); renderCart();
+}
+async function refreshAvail(){
+  const a = await db.rpc("warehouse_availability");
+  if (a.error) { $("ordAvail").className = "err"; $("ordAvail").textContent = "تعذر قراءة المتوفر في المذخر: " + a.error.message; return; }
+  state.avail = {}; a.data.forEach((r) => { state.avail[r.product_id] = r.available; });
+  showAvail();
+}
+function showAvail(){
+  const n = state.avail ? state.avail[$("ordProd").value] : undefined, e = $("ordAvail");
+  if (n === undefined) { e.textContent = ""; return; }
+  e.className = n > 0 ? "mu" : "err"; e.textContent = "المتوفر في المذخر: " + n;
+}
+$("ordProd").onchange = showAvail;
+
+function fillOrderCustomers(){
+  if (state.role !== "rep") return;
+  const sel = $("ordCust"), keep = sel.value; sel.textContent = "";
+  state.customers.filter((c) => c.kind === "pharmacy").forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = "صيدلية: " + c.name; sel.append(o); });
+  if (keep) sel.value = keep;
+}
+
+$("ordAdd").onclick = () => {
+  const id = $("ordProd").value, p = state.products.find((x) => x.id === id);
+  const qty = parseInt($("ordQty").value, 10), bonus = parseInt($("ordBonus").value, 10) || 0, disc = parseFloat($("ordDisc").value) || 0;
+  if (!p || !(qty >= 1)) { setOMsg("اكتب الكمية (1 فأكثر)."); return; }
+  if (bonus < 0 || disc < 0 || disc > 100) { setOMsg("البونص أو الخصم غير صحيح."); return; }
+  const inCart = state.cart.filter((i) => i.product_id === id).reduce((a, i) => a + i.qty + i.bonus, 0);
+  const av = state.avail ? state.avail[id] : undefined;
+  if (av !== undefined && inCart + qty + bonus > av) { setOMsg("المتوفر في المذخر " + av + " فقط."); return; }
+  state.cart.push({ product_id:id, name:p.name, price:Number(p.unit_price), qty, bonus, disc });
+  state.clientId = null; $("ordQty").value = ""; $("ordBonus").value = ""; $("ordDisc").value = "";
+  setOMsg(""); renderCart();
+};
+
+const lineTotal = (i) => i.price * i.qty * (1 - i.disc / 100);
+function renderCart(){
+  const box = $("ordCart"); box.textContent = "";
+  state.cart.forEach((i, k) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span");
+    a.textContent = i.name + " ×" + i.qty + (i.bonus ? " + بونص " + i.bonus : "") + (i.disc ? " · خصم " + i.disc + "%" : " · بدون خصم");
+    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtMoney(lineTotal(i)) + " ";
+    const x = actionBtn("✕", "sm ghost", () => { state.cart.splice(k, 1); state.clientId = null; renderCart(); });
+    b.append(x); row.append(a, b); box.append(row);
+  });
+  if (state.cart.length) {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "6px 0";
+    t.textContent = "الإجمالي: " + fmtMoney(state.cart.reduce((a, i) => a + lineTotal(i), 0)); box.append(t);
+  }
+  show("ordSend", state.cart.length > 0);
+}
+
+$("ordSend").onclick = async () => {
+  if (!state.cart.length) return;
+  if (!$("ordCust").value) { setOMsg("اختر الصيدلية."); return; }
+  if (!state.clientId) state.clientId = uuid();   // يمنع تكرار الطلبية إذا أُعيد الإرسال
+  $("ordSend").disabled = true; setOMsg("جارٍ الإرسال…");
+  const r = await db.rpc("create_order", {
+    p_client: state.clientId, p_customer: $("ordCust").value, p_source: "rep_warehouse",
+    p_items: state.cart.map((i) => ({ product_id:i.product_id, qty:i.qty, bonus:i.bonus, discount:i.disc })),
+    p_notes: $("ordNotes").value.trim() || null });
+  $("ordSend").disabled = false;
+  if (r.error) { setOMsg("تعذر إرسال الطلبية: " + r.error.message); return; }
+  state.cart = []; state.clientId = null; $("ordNotes").value = "";
+  renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية إلى المذخر ✓";
+  await refreshAvail(); await loadMyOrders();
+};
+
+async function loadMyOrders(){
+  const r = await db.from("orders").select(ORDER_SEL).eq("rep_id", state.user.id).order("created_at", { ascending:false }).limit(15);
+  if (r.error) { $("myOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("myOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
+  r.data.forEach((o) => box.append(orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""))));
+}
+
+// ---- المذخر: استلام وتجهيز وتخريج ----
+async function loadNames(){
+  const r = await db.from("profiles").select("id, full_name");
+  if (!r.error) { state.names = {}; r.data.forEach((p) => { state.names[p.id] = p.full_name; }); }
+}
+async function setStatus(id, status){
+  $("whMsg").textContent = "";
+  const r = await db.rpc("set_order_status", { p_order:id, p_status:status });
+  if (r.error) { $("whMsg").textContent = "تعذر التنفيذ: " + r.error.message; return; }
+  await loadWhOrders();
+}
+async function loadWhOrders(){
+  await loadNames();
+  const r = await db.from("orders").select(ORDER_SEL).in("status", ["new", "preparing", "released"]).order("created_at", { ascending:true });
+  if (r.error) { $("whOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("whOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات بانتظار التجهيز."; return; }
+  r.data.forEach((o) => {
+    const c = orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""), "المندوب: " + (state.names[o.rep_id] || "—"));
+    if (o.status === "new") { c.append(actionBtn("قبول وبدء التجهيز", "", () => setStatus(o.id, "preparing"))); c.append(actionBtn("رفض / إلغاء", "ghost", () => { if (confirm("إلغاء الطلبية وإرجاع الكميات؟")) setStatus(o.id, "cancelled"); })); }
+    if (o.status === "preparing") { c.append(actionBtn("تخريج الطلبية للصيدلية", "", () => setStatus(o.id, "released"))); c.append(actionBtn("إلغاء", "ghost", () => { if (confirm("إلغاء الطلبية وإرجاع الكميات؟")) setStatus(o.id, "cancelled"); })); }
+    if (o.status === "released") c.append(actionBtn("تأكيد التسليم للصيدلية", "", () => setStatus(o.id, "delivered")));
+    box.append(c);
+  });
+}
+
+// ---- المكتب / المشرف: إشعارات الطلبيات + تقرير الشهر ----
+async function loadOffOrders(){
+  await loadNames();
+  const r = await db.from("orders").select(ORDER_SEL).order("created_at", { ascending:false }).limit(30);
+  if (r.error) { $("offOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("offOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
+  r.data.forEach((o) => box.append(orderCard(o,
+    "المندوب " + (state.names[o.rep_id] || "—") + " رفع طلبية #" + o.order_no + " إلى " + (o.customers ? o.customers.name : ""))));
+}
+
+state.month = todayIQ().slice(0, 7);
+function shiftMonth(d){
+  const [y, m] = state.month.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1));
+  state.month = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadMonth();
+}
+$("mPrev").onclick = () => shiftMonth(-1);
+$("mNext").onclick = () => shiftMonth(1);
+async function loadMonth(){
+  $("mLabel").textContent = new Date(state.month + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month:"long", year:"numeric", timeZone:"UTC" });
+  const r = await db.from("v_sales_by_rep").select("rep_id, full_name, orders, sales").eq("month", state.month + "-01");
+  if (r.error) { $("monthRows").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("monthRows"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات في هذا الشهر."; return; }
+  let n = 0, sum = 0;
+  r.data.sort((a, b) => b.sales - a.sales).forEach((x) => {
+    n += x.orders; sum += Number(x.sales);
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = x.full_name;
+    const b = document.createElement("span"); b.textContent = x.orders + " طلبية · " + fmtMoney(x.sales);
+    row.append(a, b); box.append(row);
+  });
+  const t = document.createElement("div"); t.className = "row"; t.style.fontWeight = "700";
+  const a = document.createElement("span"); a.textContent = "المجموع";
+  const b = document.createElement("span"); b.textContent = n + " طلبية · " + fmtMoney(sum);
+  t.append(a, b); box.append(t);
+}
+
+// ---- تهيئة الشاشة حسب الدور + تحديث تلقائي كل 15 ثانية ----
+async function setupRole(){
+  const R = state.role, mgr = MANAGER_ROLES.includes(R);
+  show("orderBox", R === "rep"); show("myOrdersBox", R === "rep");
+  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr);
+  if (R === "rep") await loadOrderForm();
+  stopPolling(); await refreshRole();
+  pollId = setInterval(refreshRole, 15000);
+}
+function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
+async function refreshRole(){
+  if (state.role === "rep") await loadMyOrders();
+  else if (state.role === "warehouse") await loadWhOrders();
+  else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); }
+}
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
 db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
