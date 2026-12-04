@@ -24,6 +24,11 @@
   .err{color:var(--er);font-size:14px;margin:6px 0}
   .on{color:var(--ok);font-weight:700}
   .hide{display:none}
+  textarea,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px;background:var(--bg);color:var(--tx)}
+  textarea{min-height:80px}
+  .warn{color:#b45309;font-weight:700}
+  button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
+  .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
 </head>
 <body>
@@ -54,12 +59,38 @@
       <button id="startBtn">بدء الدوام وإرسال موقعي</button>
       <button id="endBtn" class="danger hide">إنهاء الدوام</button>
       <div id="shiftMsg" class="err"></div>
+
+      <div id="visitBox" class="hide" style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px">
+        <h3>الزيارات</h3>
+        <div id="visitCur" class="hide">
+          <div id="visitTitle" style="font-weight:700"></div>
+          <div id="visitTimer" class="on"></div>
+          <select id="visitOutcome">
+            <option>تمت الزيارة</option><option>ناجحة (اهتمام / وصف)</option>
+            <option>غير موجود</option><option>تحتاج متابعة</option>
+          </select>
+          <textarea id="visitNotes" placeholder="ملاحظات الزيارة (التقرير)…"></textarea>
+          <button id="visitOutBtn" class="danger">تسجيل خروج من الزيارة</button>
+        </div>
+        <div id="visitMsg" class="err"></div>
+        <div class="mu">زيارات هذا الدوام</div>
+        <div id="visitList"></div>
+        <div class="mu" style="margin-top:6px">اختر عميلاً من القائمة أدناه واضغط «تسجيل دخول».</div>
+      </div>
       <div class="mu">أثناء الدوام أبقِ هذه الصفحة مفتوحة. لا يعمل التتبع والشاشة مغلقة في هذه النسخة.</div>
     </div>
 
     <div class="card">
       <h3>العملاء المسموح لي برؤيتهم</h3>
       <div id="customers"></div>
+    </div>
+    <div id="reportBox" class="card hide">
+      <h3>التقرير اليومي</h3>
+      <textarea id="repSales" placeholder="ملخص المبيعات والطلبيات"></textarea>
+      <textarea id="repMarket" placeholder="ملاحظات السوق"></textarea>
+      <textarea id="repComp" placeholder="نشاط المنافسين"></textarea>
+      <button id="reportBtn">إرسال التقرير</button>
+      <div id="reportMsg" class="mu"></div>
     </div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
@@ -79,7 +110,8 @@ const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", 
 const PING_EVERY_MS = 20000; // إرسال الموقع كل 20 ثانية
 
 // حالة التطبيق (تُحفظ في الذاكرة أثناء فتح الصفحة)
-const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null };
+const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
+                customers:[], visits:[], visit:null, report:null, _sid:undefined };
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
 
@@ -91,7 +123,11 @@ $("loginBtn").onclick = async () => {
   if (error) { $("loginErr").textContent = "تعذر الدخول: " + error.message; return; }
   showApp();
 };
-$("logoutBtn").onclick = async () => { stopTracking(); await db.auth.signOut(); showLogin(); };
+$("logoutBtn").onclick = async () => {
+  stopTracking(); await db.auth.signOut();
+  state.shift = null; state.visit = null; state.visits = []; state._sid = undefined;
+  showLogin();
+};
 function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList.remove("hide"); }
 
 // ===== 3) عرض التطبيق =====
@@ -110,24 +146,38 @@ async function showApp(){
   $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
 
   // بطاقة الدوام للمندوب فقط
-  if (state.role === "rep") { $("repBox").classList.remove("hide"); await loadOpenShift(); }
-  else { $("repBox").classList.add("hide"); }
+  if (state.role === "rep") { $("repBox").classList.remove("hide"); $("reportBox").classList.remove("hide"); await loadOpenShift(); await loadReport(); }
+  else { $("repBox").classList.add("hide"); $("reportBox").classList.add("hide"); }
 
   await loadCustomers();
 }
 
 async function loadCustomers(){
-  const cs = await db.from("customers").select("name, kind, territories(name, provinces(name))").order("name");
+  const cs = await db.from("customers").select("id, name, kind, territories(name, provinces(name))").order("name");
   if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
+  state.customers = cs.data;
+  renderCustomers();
+}
+
+function renderCustomers(){
   const box = $("customers"); box.textContent = "";
-  if (!cs.data.length) { box.textContent = "لا يوجد عملاء."; return; }
-  cs.data.forEach((c) => {
+  if (!state.customers.length) { box.textContent = "لا يوجد عملاء."; return; }
+  const canVisit = state.role === "rep" && state.shift && !state.visit;
+  const order = { doctor:0, clinic:1, hospital:2, pharmacy:3 };   // الأطباء أولاً ثم الصيدليات
+  [...state.customers].sort((x, y) => (order[x.kind] ?? 9) - (order[y.kind] ?? 9)).forEach((c) => {
     const row = document.createElement("div"); row.className = "row";
     const a = document.createElement("span"); a.textContent = c.name;
-    const b = document.createElement("span"); b.className = "mu";
-    const t = c.territories;
-    b.textContent = (KINDS[c.kind] || c.kind) + (t ? " · " + (t.provinces ? t.provinces.name : "") + " – " + t.name : "");
-    row.append(a, b); box.append(row);
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = KINDS[c.kind] || c.kind;
+    a.append(" ", tag); row.append(a);
+    if (canVisit) {
+      const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "تسجيل دخول";
+      btn.onclick = () => checkIn(c); row.append(btn);
+    } else {
+      const m = document.createElement("span"); m.className = "mu";
+      const t = c.territories; m.textContent = t ? (t.provinces ? t.provinces.name + " – " : "") + t.name : "";
+      row.append(m);
+    }
+    box.append(row);
   });
 }
 
@@ -170,6 +220,7 @@ $("startBtn").onclick = async () => {
 };
 
 $("endBtn").onclick = async () => {
+  if (state.visit) { setMsg("أنهِ الزيارة الحالية (تسجيل خروج) قبل إنهاء الدوام."); return; }
   if (!confirm("هل تريد إنهاء الدوام؟")) return;
   let lat = null, lng = null;
   try { const p = await getPos(); lat = p.coords.latitude; lng = p.coords.longitude; } catch (e) {}
@@ -196,7 +247,7 @@ function startTracking(){
     (e) => setMsg("انقطع تحديد الموقع: " + e.message),
     { enableHighAccuracy:true, maximumAge:10000, timeout:30000 });
   keepAwake();
-  state.timer = setInterval(renderShift, 30000);
+  state.timer = setInterval(() => { renderShift(); renderVisit(); }, 30000);
 }
 
 function stopTracking(){
@@ -212,6 +263,8 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function renderShift(){
+  const sid = state.shift ? state.shift.id : null;
+  if (sid !== state._sid) { state._sid = sid; loadVisits(); }
   const s = state.shift;
   $("startBtn").classList.toggle("hide", !!s);
   $("endBtn").classList.toggle("hide", !s);
@@ -222,6 +275,91 @@ function renderShift(){
   $("shiftInfo").textContent = "نقاط الموقع المرسلة: " + state.pings +
     (state.lastPing ? " · آخر إرسال " + fmtTime(new Date(state.lastPing).toISOString()) : "");
 }
+
+// ===== 4ب) الزيارات: دخول الطبيب/الصيدلية وخروجها =====
+const TARGET_MIN = { doctor: 10 };   // المدة المعتادة لزيارة الطبيب (دقائق)
+function setVMsg(t){ $("visitMsg").textContent = t || ""; }
+
+async function loadVisits(){
+  if (!state.shift) { state.visit = null; state.visits = []; renderVisit(); return; }
+  const r = await db.from("visits")
+    .select("id, check_in, check_out, outcome, notes, customers(name, kind)")
+    .eq("shift_id", state.shift.id).order("check_in", { ascending:false });
+  if (r.error) { setVMsg("خطأ في قراءة الزيارات: " + r.error.message); return; }
+  state.visits = r.data;
+  state.visit = r.data.find((v) => !v.check_out) || null;
+  renderVisit();
+}
+
+async function checkIn(c){
+  setVMsg("جارٍ تحديد موقعك…");
+  let pos;
+  try { pos = await getPos(); }
+  catch (e) { setVMsg("تعذر تحديد الموقع، ولا يمكن تسجيل الدخول بدونه. (" + e.message + ")"); return; }
+  const r = await db.from("visits").insert({
+    shift_id: state.shift.id, rep_id: state.user.id, customer_id: c.id,
+    check_in_lat: pos.coords.latitude, check_in_lng: pos.coords.longitude });
+  if (r.error) { setVMsg("تعذر تسجيل الدخول: " + r.error.message); return; }
+  setVMsg(""); await loadVisits();
+}
+
+$("visitOutBtn").onclick = async () => {
+  if (!state.visit) return;
+  const r = await db.from("visits").update({
+    check_out: new Date().toISOString(),
+    outcome: $("visitOutcome").value,
+    notes: $("visitNotes").value.trim() || null }).eq("id", state.visit.id);
+  if (r.error) { setVMsg("تعذر تسجيل الخروج: " + r.error.message); return; }
+  $("visitNotes").value = ""; setVMsg(""); await loadVisits();
+};
+
+function renderVisit(){
+  const v = state.visit;
+  $("visitBox").classList.toggle("hide", !state.shift);
+  $("visitCur").classList.toggle("hide", !v);
+  if (v && v.customers) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(v.check_in)) / 60000));
+    const target = TARGET_MIN[v.customers.kind];
+    $("visitTitle").textContent = (KINDS[v.customers.kind] || "") + ": " + v.customers.name;
+    $("visitTimer").textContent = "بدأت الساعة " + fmtTime(v.check_in) + " · المدة " + mins + " دقيقة" + (target ? " (المعتاد " + target + ")" : "");
+    $("visitTimer").className = target && mins > target ? "warn" : "on";
+  }
+  const list = $("visitList"); list.textContent = "";
+  state.visits.filter((x) => x.check_out && x.customers).forEach((x) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = x.customers.name + " – " + (x.outcome || "");
+    const m = Math.max(1, Math.round((new Date(x.check_out) - new Date(x.check_in)) / 60000));
+    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtTime(x.check_in) + " · " + m + " د";
+    row.append(a, b); list.append(row);
+  });
+  renderCustomers();
+}
+
+// ===== 4ج) التقرير اليومي =====
+const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
+
+async function loadReport(){
+  const r = await db.from("daily_reports").select("id, sales_summary, market_notes, competitor_notes")
+    .eq("rep_id", state.user.id).eq("report_date", todayIQ()).maybeSingle();
+  if (r.error) { $("reportMsg").textContent = "خطأ في قراءة التقرير: " + r.error.message; return; }
+  state.report = r.data;
+  if (r.data) {
+    $("repSales").value = r.data.sales_summary || "";
+    $("repMarket").value = r.data.market_notes || "";
+    $("repComp").value = r.data.competitor_notes || "";
+    $("reportMsg").textContent = "تقرير اليوم مرسل، ويمكنك تعديله وإعادة الإرسال.";
+  }
+}
+
+$("reportBtn").onclick = async () => {
+  const body = { sales_summary: $("repSales").value.trim(), market_notes: $("repMarket").value.trim(), competitor_notes: $("repComp").value.trim() };
+  const r = state.report
+    ? await db.from("daily_reports").update(body).eq("id", state.report.id)
+    : await db.from("daily_reports").insert({ rep_id: state.user.id, ...body });
+  if (r.error) { $("reportMsg").textContent = "تعذر إرسال التقرير: " + r.error.message; return; }
+  await loadReport();
+  $("reportMsg").textContent = "تم إرسال التقرير ✓";
+};
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
 db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
