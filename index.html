@@ -27,6 +27,7 @@
   textarea,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px;background:var(--bg);color:var(--tx)}
   textarea{min-height:80px}
   .warn{color:#b45309;font-weight:700}
+  #visitTimer{font-size:22px;font-weight:700;margin:6px 0}
   button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
@@ -313,16 +314,29 @@ $("visitOutBtn").onclick = async () => {
   $("visitNotes").value = ""; setVMsg(""); await loadVisits();
 };
 
+// عدّاد تنازلي لزيارة الطبيب (10 دقائق)، وعدّاد تصاعدي لبقية الزيارات
+function fmtMS(sec){ return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
+function tickVisit(){
+  const v = state.visit; if (!v || !v.customers) return;
+  const el = Math.max(0, Math.floor((Date.now() - new Date(v.check_in)) / 1000));
+  const target = TARGET_MIN[v.customers.kind];
+  const t = $("visitTimer");
+  if (target) {
+    const left = target * 60 - el;
+    if (left >= 0) { t.textContent = "⏳ المتبقي " + fmtMS(left); t.className = left <= 60 ? "warn" : "on"; }
+    else { t.textContent = "⚠ تجاوزت الوقت المعتاد بـ " + fmtMS(-left); t.className = "err"; }
+  } else { t.textContent = "⏱ المدة " + fmtMS(el); t.className = "on"; }
+  t.title = "بدأت الساعة " + fmtTime(v.check_in);
+}
+setInterval(tickVisit, 1000);
+
 function renderVisit(){
   const v = state.visit;
   $("visitBox").classList.toggle("hide", !state.shift);
   $("visitCur").classList.toggle("hide", !v);
   if (v && v.customers) {
-    const mins = Math.max(0, Math.round((Date.now() - new Date(v.check_in)) / 60000));
-    const target = TARGET_MIN[v.customers.kind];
     $("visitTitle").textContent = (KINDS[v.customers.kind] || "") + ": " + v.customers.name;
-    $("visitTimer").textContent = "بدأت الساعة " + fmtTime(v.check_in) + " · المدة " + mins + " دقيقة" + (target ? " (المعتاد " + target + ")" : "");
-    $("visitTimer").className = target && mins > target ? "warn" : "on";
+    tickVisit();
   }
   const list = $("visitList"); list.textContent = "";
   state.visits.filter((x) => x.check_out && x.customers).forEach((x) => {
