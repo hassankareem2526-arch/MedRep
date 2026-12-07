@@ -37,10 +37,11 @@
   button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep</h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.9</span></h1>
 
   <!-- شاشة تسجيل الدخول -->
   <section id="loginBox" class="card">
@@ -103,9 +104,38 @@
       <button id="ordSend" class="hide">إرسال للمذخر</button>
       <div id="ordMsg" class="err"></div>
     </div>
+    <div id="myStockBox" class="card hide"><h3>مخزوني (عهدتي)</h3><div id="myStock"></div></div>
     <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
     <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
+    <div id="mapBox" class="card hide">
+      <h3>🗺 المندوبون على الخريطة</h3>
+      <div id="map" style="height:320px;border-radius:12px;direction:ltr;margin-bottom:8px"></div>
+      <button id="fitBtn" class="ghost sm" style="margin-bottom:8px">عرض الجميع</button>
+      <div id="teamList"></div>
+      <div id="teamMsg" class="err"></div>
+      <div class="mu">الأخضر: يرسل موقعه الآن · الرمادي: منقطع أو خارج الدوام. اضغط على مندوب لرؤية مساره اليوم.</div>
+    </div>
     <div id="offBox" class="card hide"><h3>🔔 آخر الطلبيات من المندوبين</h3><div id="offOrders"></div></div>
+    <div id="stockBox" class="card hide">
+      <h3>📦 المخزون</h3>
+      <div id="stockList"></div>
+      <select id="stWh" style="margin-top:10px"></select>
+      <div id="rcForm">
+        <div style="margin-top:6px;font-weight:700">استلام بضاعة جديدة</div>
+        <select id="rcProd"></select>
+        <input id="rcBatch" placeholder="رقم التشغيلة (Batch)">
+        <div class="mu">تاريخ الانتهاء</div>
+        <input id="rcExp" type="date">
+        <input id="rcQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+        <button id="rcBtn">تسجيل الاستلام في المذخر</button>
+      </div>
+      <div style="margin-top:12px;font-weight:700">تزويد مندوب من المذخر</div>
+      <select id="trRep"></select>
+      <select id="trProd"></select>
+      <input id="trQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+      <button id="trBtn" class="ghost">تحويل إلى عهدة المندوب</button>
+      <div id="stockMsg" class="err"></div>
+    </div>
     <div id="monthBox" class="card hide">
       <h3>تقرير الشهر</h3>
       <div class="row"><button id="mPrev" class="sm ghost">السابق ▶</button><b id="mLabel"></b><button id="mNext" class="sm ghost">◀ التالي</button></div>
@@ -128,6 +158,7 @@
   </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
 // ===== 1) الاتصال بقاعدة البيانات =====
@@ -171,6 +202,10 @@ async function showApp(){
   state.user = user;
 
   const me = await db.from("profiles").select("full_name, role, organizations(name)").eq("id", user.id).single();
+  if (me.error && me.error.code === "PGRST116") {   // لا يوجد ملف شخصي: حساب محذوف أو غير مربوط بمكتب
+    await db.auth.signOut(); state.shift = null; state.visit = null; showLogin();
+    $("loginErr").textContent = "هذا الحساب غير موجود أو غير مفعّل. ادخل بحساب آخر."; return;
+  }
   if (me.error) { $("appErr").textContent = "خطأ في الملف الشخصي: " + me.error.message; return; }
   state.role = me.data.role;
   $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
@@ -594,16 +629,201 @@ async function loadMonth(){
 async function setupRole(){
   const R = state.role, mgr = MANAGER_ROLES.includes(R);
   show("orderBox", R === "rep"); show("myOrdersBox", R === "rep");
-  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr);
+  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); if (mgr) initMap();
+  show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
   if (R === "rep") await loadOrderForm();
   stopPolling(); await refreshRole();
   pollId = setInterval(refreshRole, 15000);
 }
 function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
 async function refreshRole(){
-  if (state.role === "rep") await loadMyOrders();
-  else if (state.role === "warehouse") await loadWhOrders();
-  else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); }
+  if (state.role === "rep") { await loadMyOrders(); await loadMyStock(); }
+  else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
+  else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); await loadTeam(); if (state.role !== "supervisor") await loadStock(); }
+}
+
+// ===== 7) خريطة المندوبين (للمدير والمشرف) =====
+const STALE_MS = 2 * 60 * 1000;   // دقيقتان دون تحديث = الموقع قديم
+let map = null, trail = null, selected = null, fitted = false;
+const markers = {};
+state.team = [];
+
+function initMap(){
+  if (typeof L === "undefined") { $("teamMsg").textContent = "تعذر تحميل الخريطة. تحقق من الاتصال."; return; }
+  if (map) { setTimeout(() => map.invalidateSize(), 150); return; }
+  map = L.map("map").setView([33.2, 44.3], 6);   // العراق
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 250);
+}
+const agoText = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "الآن" : "منذ " + m + " دقيقة"; };
+
+async function loadTeam(){
+  const r = await db.from("v_team").select("*");
+  if (r.error) { $("teamMsg").textContent = "خطأ في قراءة المندوبين: " + r.error.message; return; }
+  $("teamMsg").textContent = "";
+  state.team = r.data; renderTeam();
+  if (selected) drawTrail(selected);
+}
+
+function isLive(t){ return t.on_shift && t.last_seen && (Date.now() - new Date(t.last_seen)) < STALE_MS; }
+
+function renderTeam(){
+  const list = $("teamList"); list.textContent = "";
+  const keep = new Set();
+  state.team.forEach((t) => {
+    const live = isLive(t);
+    if (map && t.lat != null && t.lng != null) {
+      keep.add(t.rep_id);
+      let m = markers[t.rep_id];
+      if (!m) {
+        m = L.circleMarker([t.lat, t.lng], { radius: 9, color: "#fff", weight: 2, fillOpacity: 1 }).addTo(map);
+        m.bindTooltip(t.full_name, { permanent: true, direction: "top", offset: [0, -8] });
+        m.on("click", () => selectRep(t.rep_id));
+        markers[t.rep_id] = m;
+      }
+      m.setLatLng([t.lat, t.lng]).setStyle({ fillColor: live ? "#15803d" : "#6b7280" });
+    }
+    const row = document.createElement("div"); row.className = "row"; row.style.cursor = "pointer";
+    const a = document.createElement("span"); a.textContent = t.full_name + (t.provinces ? " · " + t.provinces : "");
+    const b = document.createElement("span"); b.className = live ? "on" : "mu";
+    b.textContent = live ? "● متصل · " + agoText(t.last_seen)
+      : t.on_shift ? "◌ انقطع · " + (t.last_seen ? agoText(t.last_seen) : "")
+      : "خارج الدوام";
+    const c = document.createElement("div"); c.className = "mu"; c.style.flexBasis = "100%";
+    c.textContent = "زيارات اليوم: " + t.visits_today + " · طلبيات اليوم: " + t.orders_today + (t.is_mock ? " · ⚠ موقع مشتبه" : "");
+    row.style.flexWrap = "wrap"; row.append(a, b, c);
+    row.onclick = () => selectRep(t.rep_id);
+    list.append(row);
+  });
+  Object.keys(markers).forEach((id) => { if (!keep.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
+  if (!fitted && keep.size) { fitAll(); fitted = true; }
+}
+
+function fitAll(){
+  const ms = Object.values(markers); if (!map || !ms.length) return;
+  if (ms.length === 1) { map.setView(ms[0].getLatLng(), 14); return; }
+  map.fitBounds(L.featureGroup(ms).getBounds().pad(0.2));
+}
+$("fitBtn").onclick = () => { selected = null; if (trail) { map.removeLayer(trail); trail = null; } fitAll(); };
+
+async function selectRep(id){
+  selected = id;
+  const m = markers[id]; if (m) map.setView(m.getLatLng(), 15);
+  await drawTrail(id);
+}
+
+// مسار المندوب خلال دوامه الحالي/الأخير من نقاط الموقع
+async function drawTrail(id){
+  const t = state.team.find((x) => x.rep_id === id);
+  if (trail) { map.removeLayer(trail); trail = null; }
+  if (!t || !t.started_at) return;
+  const r = await db.from("location_pings").select("lat, lng, at").eq("rep_id", id)
+    .gte("at", t.started_at).order("at", { ascending:true }).limit(1000);
+  if (r.error || !r.data.length) return;
+  trail = L.polyline(r.data.map((p) => [p.lat, p.lng]), { color:"#0f766e", weight:4, opacity:0.85, dashArray:"6 6" }).addTo(map);
+}
+
+// ===== 8) المخزون =====
+const daysLeft = (d) => Math.round((new Date(d) - new Date(todayIQ())) / 86400000);
+const stMsg = (t, ok) => { $("stockMsg").className = ok ? "on" : "err"; $("stockMsg").textContent = t || ""; };
+const fillSel = (id, items, label) => {   // يملأ قائمة منسدلة ويحافظ على الاختيار الحالي
+  const sel = $(id), keep = sel.value; sel.textContent = "";
+  items.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = label(x); sel.append(o); });
+  if (keep) sel.value = keep;
+};
+
+async function loadStock(){
+  const [bal, bat, prod, loc, prof] = await Promise.all([
+    db.from("stock_balance").select("location_id, batch_id, qty"),
+    db.from("batches").select("id, product_id, batch_no, expiry_date"),
+    db.from("products").select("id, name").order("name"),
+    db.from("locations").select("id, kind, name, rep_id"),
+    db.from("profiles").select("id, full_name, role, is_active")]);
+  const bad = [bal, bat, prod, loc, prof].find((x) => x.error);
+  if (bad) { stMsg("خطأ في المخزون: " + bad.error.message); return; }
+
+  const L = Object.fromEntries(loc.data.map((x) => [x.id, x]));
+  const B = Object.fromEntries(bat.data.map((x) => [x.id, x]));
+  const P = Object.fromEntries(prod.data.map((x) => [x.id, x.name]));
+  const N = Object.fromEntries(prof.data.map((x) => [x.id, x.full_name]));
+
+  fillSel("stWh", loc.data.filter((x) => x.kind === "warehouse"), (x) => "المذخر: " + x.name);
+  fillSel("rcProd", prod.data, (x) => x.name);
+  fillSel("trProd", prod.data, (x) => x.name);
+  fillSel("trRep", prof.data.filter((x) => x.role === "rep" && x.is_active), (x) => x.full_name);
+
+  // مخزون المذخر: لكل منتج الإجمالي الصالح + تشغيلاته
+  const wh = {}, reps = {};
+  bal.data.filter((r) => r.qty > 0 && L[r.location_id] && B[r.batch_id]).forEach((r) => {
+    const b = B[r.batch_id], l = L[r.location_id];
+    if (l.kind === "warehouse") { (wh[b.product_id] = wh[b.product_id] || []).push({ b, qty: r.qty }); }
+    else if (l.rep_id) { const m = (reps[l.rep_id] = reps[l.rep_id] || {}); m[b.product_id] = (m[b.product_id] || 0) + r.qty; }
+  });
+
+  const box = $("stockList"); box.textContent = "";
+  const title = (t) => { const d = document.createElement("div"); d.style.fontWeight = "700"; d.style.margin = "8px 0 4px"; d.textContent = t; box.append(d); };
+  title("مخزون المذخر");
+  if (!Object.keys(wh).length) box.append(document.createTextNode("لا توجد كميات."));
+  Object.keys(wh).sort((a, b) => P[a].localeCompare(P[b])).forEach((pid) => {
+    const items = wh[pid].sort((a, b) => new Date(a.b.expiry_date) - new Date(b.b.expiry_date));
+    const valid = items.filter((i) => daysLeft(i.b.expiry_date) > 0).reduce((a, i) => a + i.qty, 0);
+    const row = document.createElement("div"); row.className = "row";
+    const n = document.createElement("span"); n.textContent = P[pid];
+    const q = document.createElement("b"); q.textContent = valid + " صالح"; row.append(n, q); box.append(row);
+    items.forEach((i) => {
+      const d = daysLeft(i.b.expiry_date);
+      const t = document.createElement("div"); t.className = d <= 0 ? "err" : d <= 90 ? "warn" : "mu";
+      t.style.fontSize = "13px"; t.style.paddingRight = "10px";
+      t.textContent = "تشغيلة " + i.b.batch_no + ": " + i.qty + " · ينتهي " + i.b.expiry_date + (d <= 0 ? " (منتهية)" : d <= 90 ? " (قريبة الانتهاء)" : "");
+      box.append(t);
+    });
+  });
+  title("عهدة المندوبين");
+  const rids = Object.keys(reps);
+  if (!rids.length) box.append(document.createTextNode("لا توجد عهد."));
+  rids.forEach((rid) => {
+    const t = document.createElement("div"); t.className = "mu"; t.style.margin = "4px 0";
+    t.textContent = (N[rid] || "—") + ": " + Object.keys(reps[rid]).map((pid) => P[pid] + " ×" + reps[rid][pid]).join(" · ");
+    box.append(t);
+  });
+}
+
+$("rcBtn").onclick = async () => {
+  const qty = parseInt($("rcQty").value, 10), batch = $("rcBatch").value.trim(), exp = $("rcExp").value;
+  if (!batch || !exp || !(qty >= 1)) { stMsg("أدخل رقم التشغيلة وتاريخ الانتهاء والكمية."); return; }
+  if (daysLeft(exp) <= 0 && !confirm("تاريخ الانتهاء قديم أو اليوم. هل تريد المتابعة؟")) return;
+  const r = await db.rpc("receive_stock", { p_location: $("stWh").value, p_product: $("rcProd").value, p_batch_no: batch, p_expiry: exp, p_qty: qty });
+  if (r.error) { stMsg("تعذر تسجيل الاستلام: " + r.error.message); return; }
+  $("rcBatch").value = ""; $("rcQty").value = ""; stMsg("تم تسجيل الاستلام ✓", true); await loadStock();
+};
+
+$("trBtn").onclick = async () => {
+  const qty = parseInt($("trQty").value, 10);
+  if (!$("trRep").value || !(qty >= 1)) { stMsg("اختر المندوب وأدخل الكمية."); return; }
+  const r = await db.rpc("transfer_to_rep", { p_from: $("stWh").value, p_rep: $("trRep").value, p_product: $("trProd").value, p_qty: qty });
+  if (r.error) { stMsg("تعذر التحويل: " + r.error.message); return; }
+  $("trQty").value = ""; stMsg("تم تحويل الكمية إلى عهدة المندوب ✓", true); await loadStock();
+};
+
+// مخزون المندوب نفسه (القاعدة تُظهر له عهدته فقط)
+async function loadMyStock(){
+  const [bal, bat, prod] = await Promise.all([
+    db.from("stock_balance").select("batch_id, qty"),
+    db.from("batches").select("id, product_id, expiry_date"),
+    db.from("products").select("id, name").order("name")]);
+  const bad = [bal, bat, prod].find((x) => x.error);
+  const box = $("myStock"); box.textContent = "";
+  if (bad) { box.textContent = "خطأ: " + bad.error.message; return; }
+  const B = Object.fromEntries(bat.data.map((x) => [x.id, x]));
+  const per = {};
+  bal.data.filter((r) => r.qty > 0 && B[r.batch_id]).forEach((r) => { const pid = B[r.batch_id].product_id; per[pid] = (per[pid] || 0) + r.qty; });
+  const rows = prod.data.filter((x) => per[x.id]);
+  if (!rows.length) { box.textContent = "لا توجد مواد في عهدتك."; return; }
+  rows.forEach((x) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = x.name;
+    const b = document.createElement("b"); b.textContent = per[x.id]; row.append(a, b); box.append(row);
+  });
 }
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
