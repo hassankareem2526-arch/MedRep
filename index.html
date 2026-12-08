@@ -34,6 +34,17 @@
   .st{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 8px;font-weight:600}
   .s-new{color:#b45309}.s-preparing{color:#2563eb}.s-released{color:var(--pr)}.s-delivered{color:var(--ok)}.s-cancelled{color:var(--er)}
   .oi{font-size:14px;padding:2px 0}
+  .kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+  .tile{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;cursor:pointer}
+  .tile b{display:block;font-size:19px;margin-bottom:2px} .tile span{font-size:13px;color:var(--mu)}
+  .tile.sel{border-color:var(--pr);box-shadow:0 0 0 1px var(--pr)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{font-size:12px;background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:3px 9px}
+  .tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}
+  .tbl th,.tbl td{border-bottom:1px solid var(--bd);padding:6px 5px;text-align:right;vertical-align:top}
+  .tbl th{color:var(--mu);font-weight:600}
+  .tbl tr.sub td{background:var(--bg);font-weight:700}
+  .tbl tr.tot td{font-weight:800;border-top:2px solid var(--tx);font-size:13px}
   button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
@@ -41,7 +52,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.11</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.12</span></h1>
 
   <!-- شاشة تسجيل الدخول -->
   <section id="loginBox" class="card">
@@ -109,6 +120,24 @@
     <div id="myStockBox" class="card hide"><h3>المتوفر من منتجاتنا في المذاخر</h3><div id="myStock"></div></div>
     <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
     <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
+    <div id="repView" class="card hide">
+      <div class="row"><button id="repBack" class="sm ghost">رجوع ▶</button><b id="repName"></b></div>
+      <div id="repStatus" class="mu"></div>
+      <div id="repTiles" class="kp"></div>
+      <div class="chips" style="margin-bottom:10px">
+        <button id="tabUnv" class="sm ghost">الصيدليات غير المزارة</button>
+        <button id="tabRep" class="sm ghost">التقارير اليومية</button>
+        <button id="repRefresh" class="sm ghost">تحديث</button>
+      </div>
+      <div class="row"><button id="rmPrev" class="sm ghost">السابق ▶</button><b id="rmLabel"></b><button id="rmNext" class="sm ghost">◀ التالي</button></div>
+      <div id="repContent" style="overflow-x:auto;margin-top:8px"></div>
+      <div id="repMsg" class="err"></div>
+    </div>
+    <div id="teamBox" class="card hide">
+      <h3>👥 المندوبون</h3>
+      <div class="mu" style="margin-bottom:6px">اضغط على مندوب لرؤية نشاطه وطلبياته.</div>
+      <div id="teamStats"></div>
+    </div>
     <div id="mapBox" class="card hide">
       <h3>🗺 المندوبون على الخريطة</h3>
       <div id="map" style="height:320px;border-radius:12px;direction:ltr;margin-bottom:8px"></div>
@@ -676,7 +705,7 @@ async function loadMonth(){
 async function setupRole(){
   const R = state.role, mgr = MANAGER_ROLES.includes(R);
   show("orderBox", R === "rep"); show("myOrdersBox", R === "rep");
-  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); if (mgr) initMap();
+  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); show("teamBox", mgr); if (mgr) initMap();
   show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
   if (R === "rep") await loadOrderForm();
   stopPolling(); await loadWhNames(); await refreshRole();
@@ -708,7 +737,7 @@ async function loadTeam(){
   const r = await db.from("v_team").select("*");
   if (r.error) { $("teamMsg").textContent = "خطأ في قراءة المندوبين: " + r.error.message; return; }
   $("teamMsg").textContent = "";
-  state.team = r.data; renderTeam();
+  state.team = r.data; renderTeam(); loadTeamStats();
   if (selected) drawTrail(selected);
 }
 
@@ -836,6 +865,170 @@ $("rcBtn").onclick = async () => {
   if (r.error) { stMsg("تعذر تسجيل الاستلام: " + r.error.message); return; }
   $("rcBatch").value = ""; $("rcQty").value = ""; stMsg("تم تسجيل الاستلام ✓", true); await loadStock();
 };
+
+// ===== 9) نشاط المندوب (شاشة تفصيلية للمكتب) =====
+const MGR_BOXES = ["teamBox", "mapBox", "offBox", "stockBox", "monthBox"];
+state.rd = null; state.repId = null; state.rtab = "orders"; state.rmonth = null;
+let hiddenBoxes = [];
+
+const monthRange = (m) => {
+  const [y, mo] = m.split("-").map(Number), n = new Date(Date.UTC(y, mo, 1));
+  const nm = n.getUTCFullYear() + "-" + String(n.getUTCMonth() + 1).padStart(2, "0");
+  return { s: new Date(m + "-01T00:00:00+03:00").toISOString(), e: new Date(nm + "-01T00:00:00+03:00").toISOString(), d1: m + "-01", d2: nm + "-01" };
+};
+const dOnly = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day: "numeric", month: "numeric" });
+const minsBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+const hmFmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+const monthLabel = (m) => new Date(m + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month: "long", year: "numeric", timeZone: "UTC" });
+const KIND_AR = { pharmacy: "صيدلية", doctor: "طبيب", clinic: "عيادة", hospital: "مستشفى" };
+
+function tbl(headers){
+  const t = document.createElement("table"); t.className = "tbl"; const h = document.createElement("tr");
+  headers.forEach((x) => { const th = document.createElement("th"); th.textContent = x; h.append(th); }); t.append(h); return t;
+}
+function trow(t, cells, cls){
+  const r = document.createElement("tr"); if (cls) r.className = cls;
+  cells.forEach((c) => { const td = document.createElement("td"); td.textContent = c; r.append(td); }); t.append(r);
+}
+
+// بطاقة "المندوبون": إحصاءات كل مندوب على حدة
+async function loadTeamStats(){
+  const cm = todayIQ().slice(0, 7) + "-01";
+  const r = await db.from("v_sales_by_rep").select("rep_id, orders, sales").eq("month", cm);
+  const M = r.error ? {} : Object.fromEntries(r.data.map((x) => [x.rep_id, x]));
+  const box = $("teamStats"); box.textContent = "";
+  if (!state.team.length) { box.textContent = "لا يوجد مندوبون."; return; }
+  state.team.forEach((t) => {
+    const m = M[t.rep_id] || { orders: 0, sales: 0 }, live = isLive(t);
+    const c = document.createElement("div"); c.className = "oc"; c.style.cursor = "pointer";
+    const head = document.createElement("div"); head.className = "row";
+    const n = document.createElement("b"); n.textContent = t.full_name;
+    const st = document.createElement("span"); st.className = "st " + (live ? "s-delivered" : t.on_shift ? "s-new" : "s-cancelled");
+    st.textContent = live ? "متصل" : t.on_shift ? "منقطع" : "خارج الدوام"; head.append(n, st); c.append(head);
+    if (t.provinces) { const p = document.createElement("div"); p.className = "mu"; p.textContent = t.provinces; c.append(p); }
+    const chips = document.createElement("div"); chips.className = "chips";
+    ["زيارات اليوم: " + t.visits_today, "طلبيات اليوم: " + t.orders_today, "طلبيات الشهر: " + m.orders, "مبيعات الشهر: " + fmtMoney(m.sales)]
+      .forEach((x) => { const ch = document.createElement("span"); ch.className = "chip"; ch.textContent = x; chips.append(ch); });
+    c.append(chips); c.onclick = () => openRep(t.rep_id); box.append(c);
+  });
+}
+
+async function openRep(id){
+  state.repId = id; state.rtab = "orders"; state.rmonth = state.month || todayIQ().slice(0, 7);
+  hiddenBoxes = MGR_BOXES.filter((b) => !$(b).classList.contains("hide"));
+  hiddenBoxes.forEach((b) => show(b, false)); show("repView", true);
+  window.scrollTo(0, 0); await loadRepDetail();
+}
+function closeRep(){ state.repId = null; show("repView", false); hiddenBoxes.forEach((b) => show(b, true)); hiddenBoxes = []; }
+$("repBack").onclick = closeRep;
+$("repRefresh").onclick = () => loadRepDetail();
+$("tabUnv").onclick = () => setRepTab("unvisited");
+$("tabRep").onclick = () => setRepTab("reports");
+$("rmPrev").onclick = () => shiftRepMonth(-1);
+$("rmNext").onclick = () => shiftRepMonth(1);
+function shiftRepMonth(d){
+  const [y, m] = state.rmonth.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1));
+  state.rmonth = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadRepDetail();
+}
+function setRepTab(t){ state.rtab = t; renderRepTiles(); renderRepContent(); }
+
+async function loadRepDetail(){
+  const id = state.repId; if (!id) return;
+  const t = state.team.find((x) => x.rep_id === id), R = monthRange(state.rmonth);
+  $("repName").textContent = t ? t.full_name : "";
+  $("repStatus").textContent = t ? (t.provinces || "") : "";
+  $("rmLabel").textContent = monthLabel(state.rmonth); $("repMsg").textContent = "";
+  const since14 = new Date(Date.now() - 14 * 86400000).toISOString();
+  const [o, v, s2, rp, rt, cu, v14] = await Promise.all([
+    db.from("orders").select("id, order_no, status, created_at, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, line_total, products(name))")
+      .eq("rep_id", id).neq("status", "cancelled").gte("created_at", R.s).lt("created_at", R.e).order("created_at"),
+    db.from("visits").select("id, check_in, check_out, outcome, notes, customers(name, kind)")
+      .eq("rep_id", id).gte("check_in", R.s).lt("check_in", R.e).order("check_in"),
+    db.from("shifts").select("id, started_at, ended_at").eq("rep_id", id).gte("started_at", R.s).lt("started_at", R.e).order("started_at"),
+    db.from("daily_reports").select("report_date, sales_summary, market_notes, competitor_notes").eq("rep_id", id).gte("report_date", R.d1).lt("report_date", R.d2).order("report_date"),
+    db.from("rep_territories").select("territory_id").eq("rep_id", id),
+    db.from("customers").select("id, name, territory_id").eq("kind", "pharmacy").eq("is_active", true),
+    db.from("visits").select("customer_id").eq("rep_id", id).gte("check_in", since14)]);
+  const bad = [o, v, s2, rp, rt, cu, v14].find((x) => x.error);
+  if (bad) { $("repMsg").textContent = "خطأ: " + bad.error.message; return; }
+  const terr = new Set(rt.data.map((x) => x.territory_id)), seen = new Set(v14.data.map((x) => x.customer_id));
+  state.rd = { orders: o.data, visits: v.data, shifts: s2.data, reports: rp.data,
+               unvisited: cu.data.filter((c) => terr.has(c.territory_id) && !seen.has(c.id)) };
+  renderRepTiles(); renderRepContent();
+}
+
+function renderRepTiles(){
+  const d = state.rd, box = $("repTiles"); box.textContent = "";
+  if (!d) return;
+  const sales = d.orders.reduce((a, o) => a + o.order_items.reduce((x, i) => x + Number(i.line_total), 0), 0);
+  const t = state.team.find((x) => x.rep_id === state.repId);
+  const status = t ? (isLive(t) ? "متصل الآن" : t.on_shift ? "منقطع" : "خارج الدوام") : "—";
+  [["orders", d.orders.length, "طلبيات الشهر"], ["orders", fmtMoney(sales), "المبيعات"],
+   ["visits", d.visits.length, "زيارات الشهر"], ["attendance", status, "حالة المندوب"]].forEach(([tab, val, label]) => {
+    const tile = document.createElement("div"); tile.className = "tile" + (state.rtab === tab ? " sel" : "");
+    const b = document.createElement("b"); b.textContent = val; const sp = document.createElement("span"); sp.textContent = label;
+    tile.append(b, sp); tile.onclick = () => setRepTab(tab); box.append(tile);
+  });
+}
+
+function renderRepContent(){
+  const d = state.rd, box = $("repContent"); box.textContent = "";
+  if (!d) return;
+  const title = (x) => { const h = document.createElement("h3"); h.textContent = x; box.append(h); };
+  if (state.rtab === "orders") {
+    title("ملخص الطلبيات – " + monthLabel(state.rmonth));
+    if (!d.orders.length) { box.append(document.createTextNode("لا توجد طلبيات في هذا الشهر.")); return; }
+    const by = {};
+    d.orders.forEach((o) => { const n = o.customers ? o.customers.name : "—"; (by[n] = by[n] || []).push(o); });
+    const t = tbl(["الصيدلية", "التاريخ", "المنتج", "الكمية", "المذخر", "المبلغ"]);
+    let gq = 0, gb = 0, gs = 0;
+    Object.keys(by).sort((a, b) => a.localeCompare(b)).forEach((name) => {
+      let q = 0, bn = 0, sm = 0, first = true;
+      by[name].forEach((o) => o.order_items.forEach((i) => {
+        q += i.qty; bn += i.bonus_qty; sm += Number(i.line_total);
+        trow(t, [first ? name : "", dOnly(o.created_at), i.products ? i.products.name : "",
+                 i.qty + (i.bonus_qty ? " + " + i.bonus_qty + " بونص" : ""), state.whNames[o.warehouse_id] || "—", fmtMoney(i.line_total)]);
+        first = false;
+      }));
+      trow(t, ["مجموع " + name, "", "", q + (bn ? " + " + bn : ""), "", fmtMoney(sm)], "sub");
+      gq += q; gb += bn; gs += sm;
+    });
+    trow(t, ["المجموع الكلي للشهر", "", "", gq + (gb ? " + " + gb : ""), "", fmtMoney(gs)], "tot");
+    box.append(t);
+    const n = document.createElement("div"); n.className = "mu"; n.style.marginTop = "6px";
+    n.textContent = d.orders.length + " طلبية · " + Object.keys(by).length + " صيدلية · لا تشمل الطلبيات الملغاة."; box.append(n);
+  } else if (state.rtab === "visits") {
+    title("زيارات " + monthLabel(state.rmonth));
+    if (!d.visits.length) { box.append(document.createTextNode("لا توجد زيارات.")); return; }
+    const t = tbl(["التاريخ", "العميل", "النوع", "المدة", "النتيجة", "ملاحظات"]);
+    d.visits.forEach((x) => trow(t, [dOnly(x.check_in) + " " + fmtTime(x.check_in), x.customers ? x.customers.name : "", x.customers ? (KIND_AR[x.customers.kind] || "") : "",
+      x.check_out ? minsBetween(x.check_in, x.check_out) + " د" : "مفتوحة", x.outcome || "", x.notes || ""]));
+    box.append(t);
+  } else if (state.rtab === "attendance") {
+    title("الحضور والانصراف – " + monthLabel(state.rmonth));
+    if (!d.shifts.length) { box.append(document.createTextNode("لا يوجد سجل دوام.")); return; }
+    const t = tbl(["التاريخ", "بدأ", "انتهى", "المدة"]); let total = 0;
+    d.shifts.forEach((x) => {
+      const m = minsBetween(x.started_at, x.ended_at || new Date().toISOString()); total += m;
+      trow(t, [dOnly(x.started_at), fmtTime(x.started_at), x.ended_at ? fmtTime(x.ended_at) : "مفتوح", hmFmt(m) + " س"]);
+    });
+    trow(t, ["المجموع", "", "", hmFmt(total) + " س"], "tot"); box.append(t);
+  } else if (state.rtab === "unvisited") {
+    title("صيدليات منطقته غير المزارة (آخر 14 يوماً)");
+    if (!d.unvisited.length) { box.append(document.createTextNode("زار كل صيدليات منطقته.")); return; }
+    d.unvisited.forEach((c) => { const r = document.createElement("div"); r.className = "row"; r.textContent = c.name; box.append(r); });
+  } else if (state.rtab === "reports") {
+    title("التقارير اليومية – " + monthLabel(state.rmonth));
+    if (!d.reports.length) { box.append(document.createTextNode("لا توجد تقارير.")); return; }
+    d.reports.forEach((x) => {
+      const c = document.createElement("div"); c.className = "oc";
+      const h = document.createElement("b"); h.textContent = x.report_date; c.append(h);
+      [["المبيعات", x.sales_summary], ["السوق", x.market_notes], ["المنافسون", x.competitor_notes]].forEach(([k, v]) => {
+        const l = document.createElement("div"); l.className = "oi"; l.textContent = k + ": " + (v || "—"); c.append(l); });
+      box.append(c);
+    });
+  }
+}
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
 db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
