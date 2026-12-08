@@ -41,7 +41,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.9</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.11</span></h1>
 
   <!-- شاشة تسجيل الدخول -->
   <section id="loginBox" class="card">
@@ -90,8 +90,10 @@
 
     <div id="orderBox" class="card hide">
       <h3>طلبية جديدة للمذخر</h3>
+      
       <select id="ordCust"></select>
       <select id="ordProd"></select>
+      <select id="ordWh"></select>
       <div id="ordAvail" class="mu"></div>
       <div class="r3">
         <input id="ordQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
@@ -104,7 +106,7 @@
       <button id="ordSend" class="hide">إرسال للمذخر</button>
       <div id="ordMsg" class="err"></div>
     </div>
-    <div id="myStockBox" class="card hide"><h3>مخزوني (عهدتي)</h3><div id="myStock"></div></div>
+    <div id="myStockBox" class="card hide"><h3>المتوفر من منتجاتنا في المذاخر</h3><div id="myStock"></div></div>
     <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
     <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
     <div id="mapBox" class="card hide">
@@ -129,11 +131,7 @@
         <input id="rcQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
         <button id="rcBtn">تسجيل الاستلام في المذخر</button>
       </div>
-      <div style="margin-top:12px;font-weight:700">تزويد مندوب من المذخر</div>
-      <select id="trRep"></select>
-      <select id="trProd"></select>
-      <input id="trQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
-      <button id="trBtn" class="ghost">تحويل إلى عهدة المندوب</button>
+      
       <div id="stockMsg" class="err"></div>
     </div>
     <div id="monthBox" class="card hide">
@@ -201,13 +199,13 @@ async function showApp(){
   const { data: { user } } = await db.auth.getUser();
   state.user = user;
 
-  const me = await db.from("profiles").select("full_name, role, organizations(name)").eq("id", user.id).single();
+  const me = await db.from("profiles").select("full_name, role, location_id, organizations(name)").eq("id", user.id).single();
   if (me.error && me.error.code === "PGRST116") {   // لا يوجد ملف شخصي: حساب محذوف أو غير مربوط بمكتب
     await db.auth.signOut(); state.shift = null; state.visit = null; showLogin();
     $("loginErr").textContent = "هذا الحساب غير موجود أو غير مفعّل. ادخل بحساب آخر."; return;
   }
   if (me.error) { $("appErr").textContent = "خطأ في الملف الشخصي: " + me.error.message; return; }
-  state.role = me.data.role;
+  state.role = me.data.role; state.myLoc = me.data.location_id;
   $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
   $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
 
@@ -448,7 +446,7 @@ const show = (id, on) => $(id).classList.toggle("hide", !on);
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); }));
 const fmtDT = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day:"numeric", month:"numeric" }) + " " + fmtTime(iso);
-const ORDER_SEL = "id, order_no, status, total, notes, created_at, rep_id, customers(name), order_items(qty, bonus_qty, discount_pct, unit_price, products(name))";
+const ORDER_SEL = "id, order_no, status, total, notes, created_at, rep_id, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, unit_price, products(name))";
 const MANAGER_ROLES = ["admin", "office", "supervisor"];
 let pollId = null;
 state.cart = []; state.clientId = null; state.names = {}; state.avail = null; state.products = [];
@@ -460,7 +458,7 @@ function orderCard(o, title, sub){
   const t = document.createElement("b"); t.textContent = title;
   const st = document.createElement("span"); st.className = "st s-" + o.status; st.textContent = STATUS[o.status] || o.status;
   head.append(t, st); c.append(head);
-  const m = document.createElement("div"); m.className = "mu"; m.textContent = (sub ? sub + " · " : "") + fmtDT(o.created_at); c.append(m);
+  const m = document.createElement("div"); m.className = "mu"; m.textContent = (sub ? sub + " · " : "") + (state.whNames[o.warehouse_id] ? "المذخر: " + state.whNames[o.warehouse_id] + " · " : "") + fmtDT(o.created_at); c.append(m);
   (o.order_items || []).forEach((i) => {
     const d = document.createElement("div"); d.className = "oi";
     d.textContent = (i.products ? i.products.name : "") + " ×" + i.qty
@@ -475,8 +473,10 @@ function orderCard(o, title, sub){
 }
 function actionBtn(label, cls, fn){ const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 
-// ---- المندوب: نموذج الطلبية ----
+// ---- المندوب: نموذج الطلبية (يختار المذخر الذي تخرج منه الطلبية) ----
 const setOMsg = (t) => { $("ordMsg").className = "err"; $("ordMsg").textContent = t || ""; };
+state.availRows = []; state.whNames = {}; state.cartWh = null;
+const availOf = (wh, prod) => { const r = state.availRows.find((x) => x.warehouse_id === wh && x.product_id === prod); return r ? r.available : 0; };
 
 async function loadOrderForm(){
   const p = await db.from("products").select("id, name, unit_price").eq("is_active", true).order("name");
@@ -486,18 +486,58 @@ async function loadOrderForm(){
   p.data.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " – " + fmtMoney(x.unit_price); sel.append(o); });
   await refreshAvail(); renderCart();
 }
+
+// المتوفر من كل منتج في كل مذخر
 async function refreshAvail(){
   const a = await db.rpc("warehouse_availability");
-  if (a.error) { $("ordAvail").className = "err"; $("ordAvail").textContent = "تعذر قراءة المتوفر في المذخر: " + a.error.message; return; }
-  state.avail = {}; a.data.forEach((r) => { state.avail[r.product_id] = r.available; });
-  showAvail();
+  if (a.error) { $("ordAvail").className = "err"; $("ordAvail").textContent = "تعذر قراءة المتوفر في المذاخر: " + a.error.message; return; }
+  state.availRows = a.data; state.whNames = {};
+  a.data.forEach((r) => { state.whNames[r.warehouse_id] = r.warehouse_name; });
+  fillWarehouses(); renderAvailCard(); showAvail();
 }
+
+function fillWarehouses(){
+  const sel = $("ordWh"), pid = $("ordProd").value;
+  const ids = Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b]));
+  const sig = JSON.stringify(ids.map((id) => [id, availOf(id, pid)]));
+  if (sel.dataset.sig === sig) return;          // لا نعيد البناء إن لم يتغير شيء (حتى لا تُغلق القائمة)
+  sel.dataset.sig = sig;
+  const keep = sel.value; sel.textContent = "";
+  ids.forEach((id) => { const o = document.createElement("option"); o.value = id; o.textContent = "المذخر: " + state.whNames[id] + " – المتوفر " + availOf(id, pid); sel.append(o); });
+  if (keep && ids.includes(keep)) sel.value = keep;
+}
+
+function renderAvailCard(){
+  const box = $("myStock"); box.textContent = "";
+  if (!state.availRows.length) { box.textContent = "لا توجد مذاخر أو منتجات."; return; }
+  state.products.forEach((p) => {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "8px 0 2px"; t.textContent = p.name; box.append(t);
+    Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b])).forEach((id) => {
+      const n = availOf(id, p.id);
+      const row = document.createElement("div"); row.className = "row";
+      const a = document.createElement("span"); a.className = "mu"; a.textContent = state.whNames[id];
+      const b = document.createElement("b"); if (n <= 0) b.className = "err"; b.textContent = n;
+      row.append(a, b); box.append(row);
+    });
+  });
+}
+
 function showAvail(){
-  const n = state.avail ? state.avail[$("ordProd").value] : undefined, e = $("ordAvail");
-  if (n === undefined) { e.textContent = ""; return; }
-  e.className = n > 0 ? "mu" : "err"; e.textContent = "المتوفر في المذخر: " + n;
+  const wh = $("ordWh").value, e = $("ordAvail");
+  if (!wh) { e.textContent = ""; return; }
+  const n = availOf(wh, $("ordProd").value);
+  e.className = n > 0 ? "mu" : "err";
+  e.textContent = "المتوفر في " + (state.whNames[wh] || "المذخر") + ": " + n;
 }
-$("ordProd").onchange = showAvail;
+$("ordProd").onchange = () => { fillWarehouses(); showAvail(); };
+$("ordWh").onchange = () => {
+  const v = $("ordWh").value;
+  if (state.cart.length && state.cartWh && v !== state.cartWh) {
+    if (!confirm("تغيير المذخر يفرّغ السلة. هل تريد المتابعة؟")) { $("ordWh").value = state.cartWh; return; }
+    state.cart = []; state.clientId = null; state.cartWh = null; renderCart();
+  }
+  showAvail();
+};
 
 function fillOrderCustomers(){
   if (state.role !== "rep") return;
@@ -507,27 +547,33 @@ function fillOrderCustomers(){
 }
 
 $("ordAdd").onclick = () => {
-  const id = $("ordProd").value, p = state.products.find((x) => x.id === id);
+  const id = $("ordProd").value, wh = $("ordWh").value, p = state.products.find((x) => x.id === id);
   const qty = parseInt($("ordQty").value, 10), bonus = parseInt($("ordBonus").value, 10) || 0, disc = parseFloat($("ordDisc").value) || 0;
+  if (!wh) { setOMsg("اختر المذخر."); return; }
   if (!p || !(qty >= 1)) { setOMsg("اكتب الكمية (1 فأكثر)."); return; }
   if (bonus < 0 || disc < 0 || disc > 100) { setOMsg("البونص أو الخصم غير صحيح."); return; }
+  if (state.cart.length && state.cartWh !== wh) { setOMsg("السلة مرتبطة بمذخر آخر. أكمل بنفس المذخر أو أفرغها."); return; }
   const inCart = state.cart.filter((i) => i.product_id === id).reduce((a, i) => a + i.qty + i.bonus, 0);
-  const av = state.avail ? state.avail[id] : undefined;
-  if (av !== undefined && inCart + qty + bonus > av) { setOMsg("المتوفر في المذخر " + av + " فقط."); return; }
+  const av = availOf(wh, id);
+  if (inCart + qty + bonus > av) { setOMsg("المتوفر في " + state.whNames[wh] + " " + av + " فقط."); return; }
   state.cart.push({ product_id:id, name:p.name, price:Number(p.unit_price), qty, bonus, disc });
-  state.clientId = null; $("ordQty").value = ""; $("ordBonus").value = ""; $("ordDisc").value = "";
+  state.cartWh = wh; state.clientId = null;
+  $("ordQty").value = ""; $("ordBonus").value = ""; $("ordDisc").value = "";
   setOMsg(""); renderCart();
 };
 
 const lineTotal = (i) => i.price * i.qty * (1 - i.disc / 100);
 function renderCart(){
   const box = $("ordCart"); box.textContent = "";
+  if (state.cart.length) {
+    const h = document.createElement("div"); h.className = "mu"; h.textContent = "ستُرسل إلى: " + (state.whNames[state.cartWh] || "المذخر"); box.append(h);
+  }
   state.cart.forEach((i, k) => {
     const row = document.createElement("div"); row.className = "row";
     const a = document.createElement("span");
     a.textContent = i.name + " ×" + i.qty + (i.bonus ? " + بونص " + i.bonus : "") + (i.disc ? " · خصم " + i.disc + "%" : " · بدون خصم");
     const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtMoney(lineTotal(i)) + " ";
-    const x = actionBtn("✕", "sm ghost", () => { state.cart.splice(k, 1); state.clientId = null; renderCart(); });
+    const x = actionBtn("✕", "sm ghost", () => { state.cart.splice(k, 1); state.clientId = null; if (!state.cart.length) state.cartWh = null; renderCart(); });
     b.append(x); row.append(a, b); box.append(row);
   });
   if (state.cart.length) {
@@ -543,13 +589,14 @@ $("ordSend").onclick = async () => {
   if (!state.clientId) state.clientId = uuid();   // يمنع تكرار الطلبية إذا أُعيد الإرسال
   $("ordSend").disabled = true; setOMsg("جارٍ الإرسال…");
   const r = await db.rpc("create_order", {
-    p_client: state.clientId, p_customer: $("ordCust").value, p_source: "rep_warehouse",
+    p_client: state.clientId, p_customer: $("ordCust").value, p_warehouse: state.cartWh,
     p_items: state.cart.map((i) => ({ product_id:i.product_id, qty:i.qty, bonus:i.bonus, discount:i.disc })),
     p_notes: $("ordNotes").value.trim() || null });
   $("ordSend").disabled = false;
   if (r.error) { setOMsg("تعذر إرسال الطلبية: " + r.error.message); return; }
-  state.cart = []; state.clientId = null; $("ordNotes").value = "";
-  renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية إلى المذخر ✓";
+  const wn = state.whNames[state.cartWh] || "المذخر";
+  state.cart = []; state.clientId = null; state.cartWh = null; $("ordNotes").value = "";
+  renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية إلى " + wn + " ✓";
   await refreshAvail(); await loadMyOrders();
 };
 
@@ -577,7 +624,7 @@ async function loadWhOrders(){
   const r = await db.from("orders").select(ORDER_SEL).in("status", ["new", "preparing", "released"]).order("created_at", { ascending:true });
   if (r.error) { $("whOrders").textContent = "خطأ: " + r.error.message; return; }
   const box = $("whOrders"); box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد طلبيات بانتظار التجهيز."; return; }
+  if (!r.data.length) { box.textContent = state.myLoc ? "لا توجد طلبيات بانتظار التجهيز." : "حسابك غير مرتبط بمذخر بعد. اطلب من مدير المكتب ربطه."; return; }
   r.data.forEach((o) => {
     const c = orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""), "المندوب: " + (state.names[o.rep_id] || "—"));
     if (o.status === "new") { c.append(actionBtn("قبول وبدء التجهيز", "", () => setStatus(o.id, "preparing"))); c.append(actionBtn("رفض / إلغاء", "ghost", () => { if (confirm("إلغاء الطلبية وإرجاع الكميات؟")) setStatus(o.id, "cancelled"); })); }
@@ -632,12 +679,12 @@ async function setupRole(){
   show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); if (mgr) initMap();
   show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
   if (R === "rep") await loadOrderForm();
-  stopPolling(); await refreshRole();
+  stopPolling(); await loadWhNames(); await refreshRole();
   pollId = setInterval(refreshRole, 15000);
 }
 function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
 async function refreshRole(){
-  if (state.role === "rep") { await loadMyOrders(); await loadMyStock(); }
+  if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
   else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
   else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); await loadTeam(); if (state.role !== "supervisor") await loadStock(); }
 }
@@ -723,7 +770,7 @@ async function drawTrail(id){
   trail = L.polyline(r.data.map((p) => [p.lat, p.lng]), { color:"#0f766e", weight:4, opacity:0.85, dashArray:"6 6" }).addTo(map);
 }
 
-// ===== 8) المخزون =====
+// ===== 8) المخزون (حسب المذخر) =====
 const daysLeft = (d) => Math.round((new Date(d) - new Date(todayIQ())) / 86400000);
 const stMsg = (t, ok) => { $("stockMsg").className = ok ? "on" : "err"; $("stockMsg").textContent = t || ""; };
 const fillSel = (id, items, label) => {   // يملأ قائمة منسدلة ويحافظ على الاختيار الحالي
@@ -732,59 +779,52 @@ const fillSel = (id, items, label) => {   // يملأ قائمة منسدلة و
   if (keep) sel.value = keep;
 };
 
+async function loadWhNames(){
+  const r = await db.from("locations").select("id, name").eq("kind", "warehouse");
+  if (!r.error) { state.whNames = {}; r.data.forEach((x) => { state.whNames[x.id] = x.name; }); }
+}
+
 async function loadStock(){
-  const [bal, bat, prod, loc, prof] = await Promise.all([
+  const [bal, bat, prod, loc] = await Promise.all([
     db.from("stock_balance").select("location_id, batch_id, qty"),
     db.from("batches").select("id, product_id, batch_no, expiry_date"),
     db.from("products").select("id, name").order("name"),
-    db.from("locations").select("id, kind, name, rep_id"),
-    db.from("profiles").select("id, full_name, role, is_active")]);
-  const bad = [bal, bat, prod, loc, prof].find((x) => x.error);
+    db.from("locations").select("id, name").eq("kind", "warehouse").order("name")]);
+  const bad = [bal, bat, prod, loc].find((x) => x.error);
   if (bad) { stMsg("خطأ في المخزون: " + bad.error.message); return; }
 
-  const L = Object.fromEntries(loc.data.map((x) => [x.id, x]));
+  const whs = loc.data.filter((x) => state.role !== "warehouse" || x.id === state.myLoc);
   const B = Object.fromEntries(bat.data.map((x) => [x.id, x]));
   const P = Object.fromEntries(prod.data.map((x) => [x.id, x.name]));
-  const N = Object.fromEntries(prof.data.map((x) => [x.id, x.full_name]));
-
-  fillSel("stWh", loc.data.filter((x) => x.kind === "warehouse"), (x) => "المذخر: " + x.name);
+  fillSel("stWh", whs, (x) => "المذخر: " + x.name);
   fillSel("rcProd", prod.data, (x) => x.name);
-  fillSel("trProd", prod.data, (x) => x.name);
-  fillSel("trRep", prof.data.filter((x) => x.role === "rep" && x.is_active), (x) => x.full_name);
 
-  // مخزون المذخر: لكل منتج الإجمالي الصالح + تشغيلاته
-  const wh = {}, reps = {};
-  bal.data.filter((r) => r.qty > 0 && L[r.location_id] && B[r.batch_id]).forEach((r) => {
-    const b = B[r.batch_id], l = L[r.location_id];
-    if (l.kind === "warehouse") { (wh[b.product_id] = wh[b.product_id] || []).push({ b, qty: r.qty }); }
-    else if (l.rep_id) { const m = (reps[l.rep_id] = reps[l.rep_id] || {}); m[b.product_id] = (m[b.product_id] || 0) + r.qty; }
+  const byWh = {};
+  bal.data.filter((r) => r.qty > 0 && B[r.batch_id]).forEach((r) => {
+    const b = B[r.batch_id], w = (byWh[r.location_id] = byWh[r.location_id] || {});
+    (w[b.product_id] = w[b.product_id] || []).push({ b, qty: r.qty });
   });
 
   const box = $("stockList"); box.textContent = "";
-  const title = (t) => { const d = document.createElement("div"); d.style.fontWeight = "700"; d.style.margin = "8px 0 4px"; d.textContent = t; box.append(d); };
-  title("مخزون المذخر");
-  if (!Object.keys(wh).length) box.append(document.createTextNode("لا توجد كميات."));
-  Object.keys(wh).sort((a, b) => P[a].localeCompare(P[b])).forEach((pid) => {
-    const items = wh[pid].sort((a, b) => new Date(a.b.expiry_date) - new Date(b.b.expiry_date));
-    const valid = items.filter((i) => daysLeft(i.b.expiry_date) > 0).reduce((a, i) => a + i.qty, 0);
-    const row = document.createElement("div"); row.className = "row";
-    const n = document.createElement("span"); n.textContent = P[pid];
-    const q = document.createElement("b"); q.textContent = valid + " صالح"; row.append(n, q); box.append(row);
-    items.forEach((i) => {
-      const d = daysLeft(i.b.expiry_date);
-      const t = document.createElement("div"); t.className = d <= 0 ? "err" : d <= 90 ? "warn" : "mu";
-      t.style.fontSize = "13px"; t.style.paddingRight = "10px";
-      t.textContent = "تشغيلة " + i.b.batch_no + ": " + i.qty + " · ينتهي " + i.b.expiry_date + (d <= 0 ? " (منتهية)" : d <= 90 ? " (قريبة الانتهاء)" : "");
-      box.append(t);
+  if (!whs.length) { box.textContent = state.role === "warehouse" ? "حسابك غير مرتبط بمذخر بعد. اطلب من مدير المكتب ربطه." : "لا توجد مذاخر."; return; }
+  whs.forEach((w) => {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "10px 0 4px"; t.textContent = "مخزون " + w.name; box.append(t);
+    const stock = byWh[w.id] || {};
+    if (!Object.keys(stock).length) { const e = document.createElement("div"); e.className = "mu"; e.textContent = "لا توجد كميات."; box.append(e); }
+    Object.keys(stock).sort((a, b) => P[a].localeCompare(P[b])).forEach((pid) => {
+      const items = stock[pid].sort((a, b) => new Date(a.b.expiry_date) - new Date(b.b.expiry_date));
+      const valid = items.filter((i) => daysLeft(i.b.expiry_date) > 0).reduce((a, i) => a + i.qty, 0);
+      const row = document.createElement("div"); row.className = "row";
+      const n = document.createElement("span"); n.textContent = P[pid];
+      const q = document.createElement("b"); q.textContent = valid + " صالح"; row.append(n, q); box.append(row);
+      items.forEach((i) => {
+        const d = daysLeft(i.b.expiry_date);
+        const x = document.createElement("div"); x.className = d <= 0 ? "err" : d <= 90 ? "warn" : "mu";
+        x.style.fontSize = "13px"; x.style.paddingRight = "10px";
+        x.textContent = "تشغيلة " + i.b.batch_no + ": " + i.qty + " · ينتهي " + i.b.expiry_date + (d <= 0 ? " (منتهية)" : d <= 90 ? " (قريبة الانتهاء)" : "");
+        box.append(x);
+      });
     });
-  });
-  title("عهدة المندوبين");
-  const rids = Object.keys(reps);
-  if (!rids.length) box.append(document.createTextNode("لا توجد عهد."));
-  rids.forEach((rid) => {
-    const t = document.createElement("div"); t.className = "mu"; t.style.margin = "4px 0";
-    t.textContent = (N[rid] || "—") + ": " + Object.keys(reps[rid]).map((pid) => P[pid] + " ×" + reps[rid][pid]).join(" · ");
-    box.append(t);
   });
 }
 
@@ -796,35 +836,6 @@ $("rcBtn").onclick = async () => {
   if (r.error) { stMsg("تعذر تسجيل الاستلام: " + r.error.message); return; }
   $("rcBatch").value = ""; $("rcQty").value = ""; stMsg("تم تسجيل الاستلام ✓", true); await loadStock();
 };
-
-$("trBtn").onclick = async () => {
-  const qty = parseInt($("trQty").value, 10);
-  if (!$("trRep").value || !(qty >= 1)) { stMsg("اختر المندوب وأدخل الكمية."); return; }
-  const r = await db.rpc("transfer_to_rep", { p_from: $("stWh").value, p_rep: $("trRep").value, p_product: $("trProd").value, p_qty: qty });
-  if (r.error) { stMsg("تعذر التحويل: " + r.error.message); return; }
-  $("trQty").value = ""; stMsg("تم تحويل الكمية إلى عهدة المندوب ✓", true); await loadStock();
-};
-
-// مخزون المندوب نفسه (القاعدة تُظهر له عهدته فقط)
-async function loadMyStock(){
-  const [bal, bat, prod] = await Promise.all([
-    db.from("stock_balance").select("batch_id, qty"),
-    db.from("batches").select("id, product_id, expiry_date"),
-    db.from("products").select("id, name").order("name")]);
-  const bad = [bal, bat, prod].find((x) => x.error);
-  const box = $("myStock"); box.textContent = "";
-  if (bad) { box.textContent = "خطأ: " + bad.error.message; return; }
-  const B = Object.fromEntries(bat.data.map((x) => [x.id, x]));
-  const per = {};
-  bal.data.filter((r) => r.qty > 0 && B[r.batch_id]).forEach((r) => { const pid = B[r.batch_id].product_id; per[pid] = (per[pid] || 0) + r.qty; });
-  const rows = prod.data.filter((x) => per[x.id]);
-  if (!rows.length) { box.textContent = "لا توجد مواد في عهدتك."; return; }
-  rows.forEach((x) => {
-    const row = document.createElement("div"); row.className = "row";
-    const a = document.createElement("span"); a.textContent = x.name;
-    const b = document.createElement("b"); b.textContent = per[x.id]; row.append(a, b); box.append(row);
-  });
-}
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
 db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
