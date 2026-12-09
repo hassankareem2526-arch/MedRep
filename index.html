@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MedRep</title>
+<style>
+  :root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mu:#667585;--pr:#0f766e;--pt:#fff;--bd:#dde3e9;--er:#b91c1c;--ok:#15803d}
+  @media (prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--tx:#e8eef3;--mu:#93a2b0;--pr:#2dd4bf;--pt:#06201d;--bd:#2b3743;--er:#f87171;--ok:#4ade80}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;
+       padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+  main{max-width:640px;margin:0 auto;padding:12px 0}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+  h1{font-size:20px;margin:8px 0 12px} h3{margin:0 0 10px;font-size:15px}
+  input,button{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px}
+  input{background:var(--bg);color:var(--tx)}
+  button{background:var(--pr);color:var(--pt);font-weight:600;border:0;cursor:pointer}
+  button.ghost{background:transparent;color:var(--pr);border:1px solid var(--pr)}
+  button.danger{background:var(--er);color:#fff}
+  .row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}
+  .row:last-child{border:0}
+  .mu{color:var(--mu);font-size:13px}
+  .err{color:var(--er);font-size:14px;margin:6px 0}
+  .on{color:var(--ok);font-weight:700}
+  .hide{display:none}
+  textarea,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px;background:var(--bg);color:var(--tx)}
+  textarea{min-height:80px}
+  .warn{color:#b45309;font-weight:700}
+  #visitTimer{font-size:22px;font-weight:700;margin:6px 0}
+  .r3{display:flex;gap:8px} .r3 input{margin-bottom:8px}
+  .oc{border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:10px}
+  .oc .row{border:0;padding:2px 0}
+  .st{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 8px;font-weight:600}
+  .s-new{color:#b45309}.s-preparing{color:#2563eb}.s-released{color:var(--pr)}.s-delivered{color:var(--ok)}.s-cancelled{color:var(--er)}
+  .oi{font-size:14px;padding:2px 0}
+  .kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+  .tile{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;cursor:pointer}
+  .tile b{display:block;font-size:19px;margin-bottom:2px} .tile span{font-size:13px;color:var(--mu)}
+  .tile.sel{border-color:var(--pr);box-shadow:0 0 0 1px var(--pr)}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+  .chip{font-size:12px;background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:3px 9px}
+  .tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}
+  .tbl th,.tbl td{border-bottom:1px solid var(--bd);padding:6px 5px;text-align:right;vertical-align:top}
+  .tbl th{color:var(--mu);font-weight:600}
+  .tbl tr.sub td{background:var(--bg);font-weight:700}
+  .tbl tr.tot td{font-weight:800;border-top:2px solid var(--tx);font-size:13px}
+  button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
+  .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
+</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+<main>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.15</span></h1>
+
+  <!-- شاشة تسجيل الدخول -->
+  <section id="loginBox" class="card">
+    <h3>تسجيل الدخول</h3>
+    <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+    <input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+    <button id="loginBtn">دخول</button>
+    <div id="loginErr" class="err"></div>
+  </section>
+
+  <!-- شاشة التطبيق بعد الدخول -->
+  <section id="appBox" class="hide">
+    <div class="card">
+      <h3 id="who"></h3>
+      <div id="orgName" class="mu"></div>
+    </div>
+
+    <!-- بطاقة الدوام: تظهر للمندوب فقط -->
+    <div id="repBox" class="card hide">
+      <h3>الدوام</h3>
+      <div id="shiftStatus" class="mu">لم تبدأ الدوام بعد.</div>
+      <div id="shiftInfo" class="mu"></div>
+      <button id="startBtn">بدء الدوام وإرسال موقعي</button>
+      <button id="endBtn" class="danger hide">إنهاء الدوام</button>
+      <div id="shiftMsg" class="err"></div>
+
+      <div id="visitBox" class="hide" style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px">
+        <h3>الزيارات</h3>
+        <div id="visitCur" class="hide">
+          <div id="visitTitle" style="font-weight:700"></div>
+          <div id="visitTimer" class="on"></div>
+          <select id="visitOutcome">
+            <option>تمت الزيارة</option><option>ناجحة (اهتمام / وصف)</option>
+            <option>غير موجود</option><option>تحتاج متابعة</option>
+          </select>
+          <textarea id="visitNotes" placeholder="ملاحظات الزيارة (التقرير)…"></textarea>
+          <button id="visitOutBtn" class="danger">تسجيل خروج من الزيارة</button>
+        </div>
+        <div id="visitMsg" class="err"></div>
+        <div class="mu">زيارات هذا الدوام</div>
+        <div id="visitList"></div>
+        <div class="mu" style="margin-top:6px">اختر عميلاً من القائمة أدناه واضغط «تسجيل دخول».</div>
+      </div>
+      <div class="mu">أثناء الدوام أبقِ هذه الصفحة مفتوحة. لا يعمل التتبع والشاشة مغلقة في هذه النسخة.</div>
+    </div>
+
+    <div id="orderBox" class="card hide">
+      <h3>طلبية جديدة للمذخر</h3>
+      
+      <select id="ordCust"></select>
+      <select id="ordProd"></select>
+      <select id="ordWh"></select>
+      <div id="ordAvail" class="mu"></div>
+      <div class="r3">
+        <input id="ordQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+        <input id="ordBonus" type="number" min="0" inputmode="numeric" placeholder="بونص">
+        <input id="ordDisc" type="number" min="0" max="100" inputmode="decimal" placeholder="خصم %">
+      </div>
+      <button id="ordAdd" class="ghost">+ إضافة للطلبية</button>
+      <div id="ordCart"></div>
+      <textarea id="ordNotes" placeholder="ملاحظات للمذخر (اختياري)"></textarea>
+      <button id="ordSend" class="hide">إرسال للمذخر</button>
+      <div id="ordMsg" class="err"></div>
+    </div>
+    <div id="myStockBox" class="card hide"><h3>المتوفر من منتجاتنا في المذاخر</h3><div id="myStock"></div></div>
+    <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
+    <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
+    <div id="repView" class="card hide">
+      <div class="row"><button id="repBack" class="sm ghost">رجوع ▶</button><b id="repName"></b></div>
+      <div id="repStatus" class="mu"></div>
+      <div id="repTiles" class="kp"></div>
+      <div class="chips" style="margin-bottom:10px">
+        <button id="tabUnv" class="sm ghost">الصيدليات غير المزارة</button>
+        <button id="tabRep" class="sm ghost">التقارير اليومية</button>
+        <button id="repRefresh" class="sm ghost">تحديث</button>
+      </div>
+      <div class="row"><button id="rmPrev" class="sm ghost">السابق ▶</button><b id="rmLabel"></b><button id="rmNext" class="sm ghost">◀ التالي</button></div>
+      <div id="repContent" style="overflow-x:auto;margin-top:8px"></div>
+      <div id="repMsg" class="err"></div>
+    </div>
+    <div id="teamBox" class="card hide">
+      <h3>👥 المندوبون</h3>
+      <div class="mu" style="margin-bottom:6px">اضغط على مندوب لرؤية نشاطه وطلبياته.</div>
+      <div id="teamStats"></div>
+    </div>
+    <div id="orgBox" class="card hide">
+      <h3>🏢 الهيكل الإداري</h3>
+      <div class="mu" style="margin-bottom:10px">تعيين المسؤول المباشر لكل موظف.</div>
+      <div id="orgTree"></div>
+      <div id="orgMsg" class="err"></div>
+    </div>
+    <div id="mapBox" class="card hide">
+      <h3>🗺 المندوبون على الخريطة</h3>
+      <div id="map" style="height:320px;border-radius:12px;direction:ltr;margin-bottom:8px"></div>
+      <button id="fitBtn" class="ghost sm" style="margin-bottom:8px">عرض الجميع</button>
+      <div id="teamList"></div>
+      <div id="teamMsg" class="err"></div>
+      <div class="mu">الأخضر: يرسل موقعه الآن · الرمادي: منقطع أو خارج الدوام. اضغط على مندوب لرؤية مساره اليوم.</div>
+    </div>
+    <div id="offBox" class="card hide"><h3>🔔 آخر الطلبيات من المندوبين</h3><div id="offOrders"></div></div>
+    <div id="stockBox" class="card hide">
+      <h3>📦 المخزون</h3>
+      <div id="stockList"></div>
+      <select id="stWh" style="margin-top:10px"></select>
+      <div id="rcForm">
+        <div style="margin-top:6px;font-weight:700">استلام بضاعة جديدة</div>
+        <select id="rcProd"></select>
+        <input id="rcBatch" placeholder="رقم التشغيلة (Batch)">
+        <div class="mu">تاريخ الانتهاء</div>
+        <input id="rcExp" type="date">
+        <input id="rcQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+        <button id="rcBtn">تسجيل الاستلام في المذخر</button>
+      </div>
+      
+      <div id="stockMsg" class="err"></div>
+    </div>
+    <div id="monthBox" class="card hide">
+      <h3>تقرير الشهر</h3>
+      <div class="row"><button id="mPrev" class="sm ghost">السابق ▶</button><b id="mLabel"></b><button id="mNext" class="sm ghost">◀ التالي</button></div>
+      <div id="monthRows"></div>
+    </div>
+    <div class="card">
+      <h3>العملاء المسموح لي برؤيتهم</h3>
+      <div id="customers"></div>
+    </div>
+    <div id="reportBox" class="card hide">
+      <h3>التقرير اليومي</h3>
+      <textarea id="repSales" placeholder="ملخص المبيعات والطلبيات"></textarea>
+      <textarea id="repMarket" placeholder="ملاحظات السوق"></textarea>
+      <textarea id="repComp" placeholder="نشاط المنافسين"></textarea>
+      <button id="reportBtn">إرسال التقرير</button>
+      <div id="reportMsg" class="mu"></div>
+    </div>
+    <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
+    <div id="appErr" class="err"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ===== 1) الاتصال بقاعدة البيانات =====
+const SUPABASE_URL = "https://zpinhwxuwfacfjilkmbc.supabase.co";
+const SUPABASE_KEY = "sb_publishable_Yq7HDbzmQAho626JlO9TQQ_gCVE6RvX";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = (id) => document.getElementById(id);
+const ROLES = {admin:"مدير المكتب", supervisor:"مشرف", team_leader:"قائد فريق", rep:"مندوب", office:"موظف مكتب", warehouse:"موظف مذخر"};
+const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", hospital:"مستشفى"};
+const PING_EVERY_MS = 20000; // إرسال الموقع كل 20 ثانية
+
+// حالة التطبيق (تُحفظ في الذاكرة أثناء فتح الصفحة)
+const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
+                customers:[], visits:[], visit:null, report:null, _sid:undefined };
+
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
+
+// ===== 2) الدخول والخروج =====
+$("loginBtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  const { error } = await db.auth.signInWithPassword({
+    email: $("email").value.trim(), password: $("password").value });
+  if (error) { $("loginErr").textContent = "تعذر الدخول: " + error.message; return; }
+  showApp();
+};
+$("logoutBtn").onclick = async () => {
+  stopTracking(); stopPolling(); await db.auth.signOut();
+  state.shift = null; state.visit = null; state.visits = []; state._sid = undefined;
+  showLogin();
+};
+function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList.remove("hide"); }
+
+// ===== 3) عرض التطبيق =====
+async function showApp(){
+  $("loginBox").classList.add("hide");
+  $("appBox").classList.remove("hide");
+  $("appErr").textContent = "";
+
+  const { data: { user } } = await db.auth.getUser();
+  state.user = user;
+
+  const me = await db.from("profiles").select("full_name, role, location_id, organizations(name)").eq("id", user.id).single();
+  if (me.error && me.error.code === "PGRST116") {   // لا يوجد ملف شخصي: حساب محذوف أو غير مربوط بمكتب
+    await db.auth.signOut(); state.shift = null; state.visit = null; showLogin();
+    $("loginErr").textContent = "هذا الحساب غير موجود أو غير مفعّل. ادخل بحساب آخر."; return;
+  }
+  if (me.error) { $("appErr").textContent = "خطأ في الملف الشخصي: " + me.error.message; return; }
+  state.role = me.data.role; state.myLoc = me.data.location_id;
+  $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
+  $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
+
+  // بطاقة الدوام للمندوب فقط
+  if (state.role === "rep") { $("repBox").classList.remove("hide"); $("reportBox").classList.remove("hide"); await loadOpenShift(); await loadReport(); }
+  else { $("repBox").classList.add("hide"); $("reportBox").classList.add("hide"); }
+
+  await loadCustomers();
+  await setupRole();
+}
+
+async function loadCustomers(){
+  const cs = await db.from("customers").select("id, name, kind, territories(name, provinces(name))").order("name");
+  if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
+  state.customers = cs.data; fillOrderCustomers();
+  renderCustomers();
+}
+
+function renderCustomers(){
+  const box = $("customers"); box.textContent = "";
+  if (!state.customers.length) { box.textContent = "لا يوجد عملاء."; return; }
+  const canVisit = state.role === "rep" && state.shift && !state.visit;
+  const order = { doctor:0, clinic:1, hospital:2, pharmacy:3 };   // الأطباء أولاً ثم الصيدليات
+  [...state.customers].sort((x, y) => (order[x.kind] ?? 9) - (order[y.kind] ?? 9)).forEach((c) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = c.name;
+    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = KINDS[c.kind] || c.kind;
+    a.append(" ", tag); row.append(a);
+    if (canVisit) {
+      const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "تسجيل دخول";
+      btn.onclick = () => checkIn(c); row.append(btn);
+    } else {
+      const m = document.createElement("span"); m.className = "mu";
+      const t = c.territories; m.textContent = t ? (t.provinces ? t.provinces.name + " – " : "") + t.name : "";
+      row.append(m);
+    }
+    box.append(row);
+  });
+}
+
+// ===== 4) الدوام والموقع =====
+function setMsg(t){ $("shiftMsg").textContent = t || ""; }
+
+function getPos(){
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error("المتصفح لا يدعم الموقع"));
+    navigator.geolocation.getCurrentPosition(resolve, reject,
+      { enableHighAccuracy:true, timeout:15000, maximumAge:0 });
+  });
+}
+
+// هل لدي دوام مفتوح من قبل؟ (مثلاً أغلقت الصفحة ثم رجعت)
+async function loadOpenShift(){
+  const r = await db.from("shifts").select("id, started_at")
+    .eq("rep_id", state.user.id).is("ended_at", null).maybeSingle();
+  if (r.error) { setMsg("خطأ في قراءة الدوام: " + r.error.message); return; }
+  state.shift = r.data;
+  if (state.shift) startTracking();
+  renderShift();
+}
+
+$("startBtn").onclick = async () => {
+  setMsg("جارٍ تحديد موقعك…");
+  let pos;
+  try { pos = await getPos(); }
+  catch (e) { setMsg("تعذر تحديد الموقع. اسمح للموقع في إعدادات Safari ثم أعد المحاولة. (" + e.message + ")"); return; }
+
+  const r = await db.from("shifts")
+    .insert({ rep_id: state.user.id, start_lat: pos.coords.latitude, start_lng: pos.coords.longitude })
+    .select("id, started_at").single();
+  if (r.error) { setMsg("تعذر بدء الدوام: " + r.error.message); return; }
+
+  state.shift = r.data; state.pings = 0;
+  await sendPing(pos);
+  startTracking();
+  setMsg(""); renderShift();
+};
+
+$("endBtn").onclick = async () => {
+  if (state.visit) { setMsg("أنهِ الزيارة الحالية (تسجيل خروج) قبل إنهاء الدوام."); return; }
+  if (!confirm("هل تريد إنهاء الدوام؟")) return;
+  let lat = null, lng = null;
+  try { const p = await getPos(); lat = p.coords.latitude; lng = p.coords.longitude; } catch (e) {}
+  const r = await db.from("shifts")
+    .update({ ended_at: new Date().toISOString(), end_lat: lat, end_lng: lng })
+    .eq("id", state.shift.id);
+  if (r.error) { setMsg("تعذر إنهاء الدوام: " + r.error.message); return; }
+  stopTracking(); state.shift = null; setMsg(""); renderShift();
+};
+
+// إرسال نقطة موقع إلى القاعدة (القاعدة ترفضها إن لم يكن هناك دوام مفتوح)
+async function sendPing(pos){
+  const r = await db.from("location_pings").insert({
+    shift_id: state.shift.id, rep_id: state.user.id,
+    lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: pos.coords.accuracy });
+  if (r.error) { setMsg("تعذر إرسال الموقع: " + r.error.message); return; }
+  state.pings++; state.lastPing = Date.now(); setMsg(""); renderShift();
+}
+
+function startTracking(){
+  if (state.watchId !== null) return;
+  state.watchId = navigator.geolocation.watchPosition(
+    (p) => { if (Date.now() - state.lastPing >= PING_EVERY_MS) sendPing(p); },
+    (e) => setMsg("انقطع تحديد الموقع: " + e.message),
+    { enableHighAccuracy:true, maximumAge:10000, timeout:30000 });
+  keepAwake();
+  state.timer = setInterval(() => { renderShift(); renderVisit(); }, 30000);
+}
+
+function stopTracking(){
+  if (state.watchId !== null) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  if (state.wake) { try { state.wake.release(); } catch (e) {} state.wake = null; }
+}
+
+// إبقاء الشاشة مضاءة أثناء الدوام (لأن التتبع يتوقف عند قفل الشاشة)
+async function keepAwake(){ try { state.wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && state.shift) keepAwake();
+});
+
+function renderShift(){
+  const sid = state.shift ? state.shift.id : null;
+  if (sid !== state._sid) { state._sid = sid; loadVisits(); }
+  const s = state.shift;
+  $("startBtn").classList.toggle("hide", !!s);
+  $("endBtn").classList.toggle("hide", !s);
+  if (!s) { $("shiftStatus").className = "mu"; $("shiftStatus").textContent = "لم تبدأ الدوام بعد."; $("shiftInfo").textContent = ""; return; }
+  const mins = Math.max(0, Math.round((Date.now() - new Date(s.started_at)) / 60000));
+  $("shiftStatus").className = "on";
+  $("shiftStatus").textContent = "● الدوام جارٍ – بدأ الساعة " + fmtTime(s.started_at) + " (منذ " + mins + " دقيقة)";
+  $("shiftInfo").textContent = "نقاط الموقع المرسلة: " + state.pings +
+    (state.lastPing ? " · آخر إرسال " + fmtTime(new Date(state.lastPing).toISOString()) : "");
+}
+
+// ===== 4ب) الزيارات: دخول الطبيب/الصيدلية وخروجها =====
+const TARGET_MIN = { doctor: 10 };   // المدة المعتادة لزيارة الطبيب (دقائق)
+function setVMsg(t){ $("visitMsg").textContent = t || ""; }
+
+async function loadVisits(){
+  if (!state.shift) { state.visit = null; state.visits = []; renderVisit(); return; }
+  const r = await db.from("visits")
+    .select("id, check_in, check_out, outcome, notes, customers(name, kind)")
+    .eq("shift_id", state.shift.id).order("check_in", { ascending:false });
+  if (r.error) { setVMsg("خطأ في قراءة الزيارات: " + r.error.message); return; }
+  state.visits = r.data;
+  state.visit = r.data.find((v) => !v.check_out) || null;
+  renderVisit();
+}
+
+async function checkIn(c){
+  setVMsg("جارٍ تحديد موقعك…");
+  let pos;
+  try { pos = await getPos(); }
+  catch (e) { setVMsg("تعذر تحديد الموقع، ولا يمكن تسجيل الدخول بدونه. (" + e.message + ")"); return; }
+  const r = await db.from("visits").insert({
+    shift_id: state.shift.id, rep_id: state.user.id, customer_id: c.id,
+    check_in_lat: pos.coords.latitude, check_in_lng: pos.coords.longitude });
+  if (r.error) { setVMsg("تعذر تسجيل الدخول: " + r.error.message); return; }
+  setVMsg(""); await loadVisits();
+}
+
+$("visitOutBtn").onclick = async () => {
+  if (!state.visit) return;
+  const r = await db.from("visits").update({
+    check_out: new Date().toISOString(),
+    outcome: $("visitOutcome").value,
+    notes: $("visitNotes").value.trim() || null }).eq("id", state.visit.id);
+  if (r.error) { setVMsg("تعذر تسجيل الخروج: " + r.error.message); return; }
+  $("visitNotes").value = ""; setVMsg(""); await loadVisits();
+};
+
+// عدّاد تنازلي لزيارة الطبيب (10 دقائق)، وعدّاد تصاعدي لبقية الزيارات
+function fmtMS(sec){ return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
+function tickVisit(){
+  const v = state.visit; if (!v || !v.customers) return;
+  const el = Math.max(0, Math.floor((Date.now() - new Date(v.check_in)) / 1000));
+  const target = TARGET_MIN[v.customers.kind];
+  const t = $("visitTimer");
+  if (target) {
+    const left = target * 60 - el;
+    if (left >= 0) { t.textContent = "⏳ المتبقي " + fmtMS(left); t.className = left <= 60 ? "warn" : "on"; }
+    else { t.textContent = "⚠ تجاوزت الوقت المعتاد بـ " + fmtMS(-left); t.className = "err"; }
+  } else { t.textContent = "⏱ المدة " + fmtMS(el); t.className = "on"; }
+  t.title = "بدأت الساعة " + fmtTime(v.check_in);
+}
+setInterval(tickVisit, 1000);
+
+function renderVisit(){
+  const v = state.visit;
+  $("visitBox").classList.toggle("hide", !state.shift);
+  $("visitCur").classList.toggle("hide", !v);
+  if (v && v.customers) {
+    $("visitTitle").textContent = (KINDS[v.customers.kind] || "") + ": " + v.customers.name;
+    tickVisit();
+  }
+  const list = $("visitList"); list.textContent = "";
+  state.visits.filter((x) => x.check_out && x.customers).forEach((x) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = x.customers.name + " – " + (x.outcome || "");
+    const m = Math.max(1, Math.round((new Date(x.check_out) - new Date(x.check_in)) / 60000));
+    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtTime(x.check_in) + " · " + m + " د";
+    row.append(a, b); list.append(row);
+  });
+  renderCustomers();
+}
+
+// ===== 4ج) التقرير اليومي =====
+const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
+
+async function loadReport(){
+  const r = await db.from("daily_reports").select("id, sales_summary, market_notes, competitor_notes")
+    .eq("rep_id", state.user.id).eq("report_date", todayIQ()).maybeSingle();
+  if (r.error) { $("reportMsg").textContent = "خطأ في قراءة التقرير: " + r.error.message; return; }
+  state.report = r.data;
+  if (r.data) {
+    $("repSales").value = r.data.sales_summary || "";
+    $("repMarket").value = r.data.market_notes || "";
+    $("repComp").value = r.data.competitor_notes || "";
+    $("reportMsg").textContent = "تقرير اليوم مرسل، ويمكنك تعديله وإعادة الإرسال.";
+  }
+}
+
+$("reportBtn").onclick = async () => {
+  const body = { sales_summary: $("repSales").value.trim(), market_notes: $("repMarket").value.trim(), competitor_notes: $("repComp").value.trim() };
+  const r = state.report
+    ? await db.from("daily_reports").update(body).eq("id", state.report.id)
+    : await db.from("daily_reports").insert({ rep_id: state.user.id, ...body });
+  if (r.error) { $("reportMsg").textContent = "تعذر إرسال التقرير: " + r.error.message; return; }
+  await loadReport();
+  $("reportMsg").textContent = "تم إرسال التقرير ✓";
+};
+
+// ===== 6) الطلبيات =====
+const STATUS = { new:"جديدة", preparing:"قيد التجهيز", released:"تم التخريج", delivered:"مسلّمة", cancelled:"ملغاة" };
+const fmtMoney = (n) => Number(n || 0).toLocaleString("ar-IQ") + " د.ع";
+const show = (id, on) => $(id).classList.toggle("hide", !on);
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); }));
+const fmtDT = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day:"numeric", month:"numeric" }) + " " + fmtTime(iso);
+const ORDER_SEL = "id, order_no, status, total, notes, created_at, rep_id, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, unit_price, products(name))";
+const MANAGER_ROLES = ["admin", "office", "supervisor", "team_leader"];
+let pollId = null;
+state.cart = []; state.clientId = null; state.names = {}; state.avail = null; state.products = [];
+
+// بطاقة طلبية: نفس التفاصيل يراها المندوب والمذخر والمكتب
+function orderCard(o, title, sub){
+  const c = document.createElement("div"); c.className = "oc";
+  const head = document.createElement("div"); head.className = "row";
+  const t = document.createElement("b"); t.textContent = title;
+  const st = document.createElement("span"); st.className = "st s-" + o.status; st.textContent = STATUS[o.status] || o.status;
+  head.append(t, st); c.append(head);
+  const m = document.createElement("div"); m.className = "mu"; m.textContent = (sub ? sub + " · " : "") + (state.whNames[o.warehouse_id] ? "المذخر: " + state.whNames[o.warehouse_id] + " · " : "") + fmtDT(o.created_at); c.append(m);
+  (o.order_items || []).forEach((i) => {
+    const d = document.createElement("div"); d.className = "oi";
+    d.textContent = (i.products ? i.products.name : "") + " ×" + i.qty
+      + (i.bonus_qty > 0 ? " + بونص " + i.bonus_qty : "")
+      + (Number(i.discount_pct) > 0 ? " · خصم " + Number(i.discount_pct) + "%" : " · بدون خصم");
+    c.append(d);
+  });
+  const tot = document.createElement("div"); tot.style.fontWeight = "700"; tot.style.marginTop = "4px";
+  tot.textContent = "الإجمالي: " + fmtMoney(o.total); c.append(tot);
+  if (o.notes) { const n = document.createElement("div"); n.className = "mu"; n.textContent = "ملاحظات: " + o.notes; c.append(n); }
+  return c;
+}
+function actionBtn(label, cls, fn){ const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
+
+// ---- المندوب: نموذج الطلبية (يختار المذخر الذي تخرج منه الطلبية) ----
+const setOMsg = (t) => { $("ordMsg").className = "err"; $("ordMsg").textContent = t || ""; };
+state.availRows = []; state.whNames = {}; state.cartWh = null;
+const availOf = (wh, prod) => { const r = state.availRows.find((x) => x.warehouse_id === wh && x.product_id === prod); return r ? r.available : 0; };
+
+async function loadOrderForm(){
+  const p = await db.from("products").select("id, name, unit_price").eq("is_active", true).order("name");
+  if (p.error) { setOMsg("خطأ في المنتجات: " + p.error.message); return; }
+  state.products = p.data;
+  const sel = $("ordProd"); sel.textContent = "";
+  p.data.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " – " + fmtMoney(x.unit_price); sel.append(o); });
+  await refreshAvail(); renderCart();
+}
+
+// المتوفر من كل منتج في كل مذخر
+async function refreshAvail(){
+  const a = await db.rpc("warehouse_availability");
+  if (a.error) { $("ordAvail").className = "err"; $("ordAvail").textContent = "تعذر قراءة المتوفر في المذاخر: " + a.error.message; return; }
+  state.availRows = a.data; state.whNames = {};
+  a.data.forEach((r) => { state.whNames[r.warehouse_id] = r.warehouse_name; });
+  fillWarehouses(); renderAvailCard(); showAvail();
+}
+
+function fillWarehouses(){
+  const sel = $("ordWh"), pid = $("ordProd").value;
+  const ids = Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b]));
+  const sig = JSON.stringify(ids.map((id) => [id, availOf(id, pid)]));
+  if (sel.dataset.sig === sig) return;          // لا نعيد البناء إن لم يتغير شيء (حتى لا تُغلق القائمة)
+  sel.dataset.sig = sig;
+  const keep = sel.value; sel.textContent = "";
+  ids.forEach((id) => { const o = document.createElement("option"); o.value = id; o.textContent = "المذخر: " + state.whNames[id] + " – المتوفر " + availOf(id, pid); sel.append(o); });
+  if (keep && ids.includes(keep)) sel.value = keep;
+}
+
+function renderAvailCard(){
+  const box = $("myStock"); box.textContent = "";
+  if (!state.availRows.length) { box.textContent = "لا توجد مذاخر أو منتجات."; return; }
+  state.products.forEach((p) => {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "8px 0 2px"; t.textContent = p.name; box.append(t);
+    Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b])).forEach((id) => {
+      const n = availOf(id, p.id);
+      const row = document.createElement("div"); row.className = "row";
+      const a = document.createElement("span"); a.className = "mu"; a.textContent = state.whNames[id];
+      const b = document.createElement("b"); if (n <= 0) b.className = "err"; b.textContent = n;
+      row.append(a, b); box.append(row);
+    });
+  });
+}
+
+function showAvail(){
+  const wh = $("ordWh").value, e = $("ordAvail");
+  if (!wh) { e.textContent = ""; return; }
+  const n = availOf(wh, $("ordProd").value);
+  e.className = n > 0 ? "mu" : "err";
+  e.textContent = "المتوفر في " + (state.whNames[wh] || "المذخر") + ": " + n;
+}
+$("ordProd").onchange = () => { fillWarehouses(); showAvail(); };
+$("ordWh").onchange = () => {
+  const v = $("ordWh").value;
+  if (state.cart.length && state.cartWh && v !== state.cartWh) {
+    if (!confirm("تغيير المذخر يفرّغ السلة. هل تريد المتابعة؟")) { $("ordWh").value = state.cartWh; return; }
+    state.cart = []; state.clientId = null; state.cartWh = null; renderCart();
+  }
+  showAvail();
+};
+
+function fillOrderCustomers(){
+  if (state.role !== "rep") return;
+  const sel = $("ordCust"), keep = sel.value; sel.textContent = "";
+  state.customers.filter((c) => c.kind === "pharmacy").forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = "صيدلية: " + c.name; sel.append(o); });
+  if (keep) sel.value = keep;
+}
+
+$("ordAdd").onclick = () => {
+  const id = $("ordProd").value, wh = $("ordWh").value, p = state.products.find((x) => x.id === id);
+  const qty = parseInt($("ordQty").value, 10), bonus = parseInt($("ordBonus").value, 10) || 0, disc = parseFloat($("ordDisc").value) || 0;
+  if (!wh) { setOMsg("اختر المذخر."); return; }
+  if (!p || !(qty >= 1)) { setOMsg("اكتب الكمية (1 فأكثر)."); return; }
+  if (bonus < 0 || disc < 0 || disc > 100) { setOMsg("البونص أو الخصم غير صحيح."); return; }
+  if (state.cart.length && state.cartWh !== wh) { setOMsg("السلة مرتبطة بمذخر آخر. أكمل بنفس المذخر أو أفرغها."); return; }
+  const inCart = state.cart.filter((i) => i.product_id === id).reduce((a, i) => a + i.qty + i.bonus, 0);
+  const av = availOf(wh, id);
+  if (inCart + qty + bonus > av) { setOMsg("المتوفر في " + state.whNames[wh] + " " + av + " فقط."); return; }
+  state.cart.push({ product_id:id, name:p.name, price:Number(p.unit_price), qty, bonus, disc });
+  state.cartWh = wh; state.clientId = null;
+  $("ordQty").value = ""; $("ordBonus").value = ""; $("ordDisc").value = "";
+  setOMsg(""); renderCart();
+};
+
+const lineTotal = (i) => i.price * i.qty * (1 - i.disc / 100);
+function renderCart(){
+  const box = $("ordCart"); box.textContent = "";
+  if (state.cart.length) {
+    const h = document.createElement("div"); h.className = "mu"; h.textContent = "ستُرسل إلى: " + (state.whNames[state.cartWh] || "المذخر"); box.append(h);
+  }
+  state.cart.forEach((i, k) => {
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span");
+    a.textContent = i.name + " ×" + i.qty + (i.bonus ? " + بونص " + i.bonus : "") + (i.disc ? " · خصم " + i.disc + "%" : " · بدون خصم");
+    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtMoney(lineTotal(i)) + " ";
+    const x = actionBtn("✕", "sm ghost", () => { state.cart.splice(k, 1); state.clientId = null; if (!state.cart.length) state.cartWh = null; renderCart(); });
+    b.append(x); row.append(a, b); box.append(row);
+  });
+  if (state.cart.length) {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "6px 0";
+    t.textContent = "الإجمالي: " + fmtMoney(state.cart.reduce((a, i) => a + lineTotal(i), 0)); box.append(t);
+  }
+  show("ordSend", state.cart.length > 0);
+}
+
+$("ordSend").onclick = async () => {
+  if (!state.cart.length) return;
+  if (!$("ordCust").value) { setOMsg("اختر الصيدلية."); return; }
+  if (!state.clientId) state.clientId = uuid();   // يمنع تكرار الطلبية إذا أُعيد الإرسال
+  $("ordSend").disabled = true; setOMsg("جارٍ الإرسال…");
+  const r = await db.rpc("create_order", {
+    p_client: state.clientId, p_customer: $("ordCust").value, p_warehouse: state.cartWh,
+    p_items: state.cart.map((i) => ({ product_id:i.product_id, qty:i.qty, bonus:i.bonus, discount:i.disc })),
+    p_notes: $("ordNotes").value.trim() || null });
+  $("ordSend").disabled = false;
+  if (r.error) { setOMsg("تعذر إرسال الطلبية: " + r.error.message); return; }
+  const wn = state.whNames[state.cartWh] || "المذخر";
+  state.cart = []; state.clientId = null; state.cartWh = null; $("ordNotes").value = "";
+  renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية إلى " + wn + " ✓";
+  await refreshAvail(); await loadMyOrders();
+};
+
+async function loadMyOrders(){
+  const r = await db.from("orders").select(ORDER_SEL).eq("rep_id", state.user.id).order("created_at", { ascending:false }).limit(15);
+  if (r.error) { $("myOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("myOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
+  r.data.forEach((o) => box.append(orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""))));
+}
+
+// ---- المذخر: استلام وتجهيز وتخريج ----
+async function loadNames(){
+  const r = await db.from("profiles").select("id, full_name");
+  if (!r.error) { state.names = {}; r.data.forEach((p) => { state.names[p.id] = p.full_name; }); }
+}
+async function setStatus(id, status){
+  $("whMsg").textContent = "";
+  const r = await db.rpc("set_order_status", { p_order:id, p_status:status });
+  if (r.error) { $("whMsg").textContent = "تعذر التنفيذ: " + r.error.message; return; }
+  await loadWhOrders();
+}
+async function loadWhOrders(){
+  await loadNames();
+  const r = await db.from("orders").select(ORDER_SEL).in("status", ["new", "preparing", "released"]).order("created_at", { ascending:true });
+  if (r.error) { $("whOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("whOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = state.myLoc ? "لا توجد طلبيات بانتظار التجهيز." : "حسابك غير مرتبط بمذخر بعد. اطلب من مدير المكتب ربطه."; return; }
+  r.data.forEach((o) => {
+    const c = orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""), "المندوب: " + (state.names[o.rep_id] || "—"));
+    if (o.status === "new") { c.append(actionBtn("قبول وبدء التجهيز", "", () => setStatus(o.id, "preparing"))); c.append(actionBtn("رفض / إلغاء", "ghost", () => { if (confirm("إلغاء الطلبية وإرجاع الكميات؟")) setStatus(o.id, "cancelled"); })); }
+    if (o.status === "preparing") { c.append(actionBtn("تخريج الطلبية للصيدلية", "", () => setStatus(o.id, "released"))); c.append(actionBtn("إلغاء", "ghost", () => { if (confirm("إلغاء الطلبية وإرجاع الكميات؟")) setStatus(o.id, "cancelled"); })); }
+    if (o.status === "released") c.append(actionBtn("تأكيد التسليم للصيدلية", "", () => setStatus(o.id, "delivered")));
+    box.append(c);
+  });
+}
+
+// ---- المكتب / المشرف: إشعارات الطلبيات + تقرير الشهر ----
+async function loadOffOrders(){
+  await loadNames();
+  const r = await db.from("orders").select(ORDER_SEL).order("created_at", { ascending:false }).limit(30);
+  if (r.error) { $("offOrders").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("offOrders"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
+  r.data.forEach((o) => box.append(orderCard(o,
+    "المندوب " + (state.names[o.rep_id] || "—") + " رفع طلبية #" + o.order_no + " إلى " + (o.customers ? o.customers.name : ""))));
+}
+
+state.month = todayIQ().slice(0, 7);
+function shiftMonth(d){
+  const [y, m] = state.month.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1));
+  state.month = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadMonth();
+}
+$("mPrev").onclick = () => shiftMonth(-1);
+$("mNext").onclick = () => shiftMonth(1);
+async function loadMonth(){
+  $("mLabel").textContent = new Date(state.month + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month:"long", year:"numeric", timeZone:"UTC" });
+  const r = await db.from("v_sales_by_rep").select("rep_id, full_name, orders, sales").eq("month", state.month + "-01");
+  if (r.error) { $("monthRows").textContent = "خطأ: " + r.error.message; return; }
+  const box = $("monthRows"); box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد طلبيات في هذا الشهر."; return; }
+  let n = 0, sum = 0;
+  r.data.sort((a, b) => b.sales - a.sales).forEach((x) => {
+    n += x.orders; sum += Number(x.sales);
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = x.full_name;
+    const b = document.createElement("span"); b.textContent = x.orders + " طلبية · " + fmtMoney(x.sales);
+    row.append(a, b); box.append(row);
+  });
+  const t = document.createElement("div"); t.className = "row"; t.style.fontWeight = "700";
+  const a = document.createElement("span"); a.textContent = "المجموع";
+  const b = document.createElement("span"); b.textContent = n + " طلبية · " + fmtMoney(sum);
+  t.append(a, b); box.append(t);
+}
+
+// ---- تهيئة الشاشة حسب الدور + تحديث تلقائي كل 15 ثانية ----
+async function setupRole(){
+  const R = state.role, mgr = MANAGER_ROLES.includes(R);
+  show("orderBox", R === "rep"); show("myOrdersBox", R === "rep");
+  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); show("teamBox", mgr); show("orgBox", mgr); if (mgr) initMap();
+  show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
+  if (R === "rep") await loadOrderForm();
+  stopPolling(); await loadWhNames(); await refreshRole();
+  pollId = setInterval(refreshRole, 15000);
+}
+function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
+async function refreshRole(){
+  if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
+  else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
+  else if (MANAGER_ROLES.includes(state.role)) { 
+    await loadOffOrders(); await loadMonth(); await loadTeam(); 
+    if (["admin", "office"].includes(state.role)) await loadStock(); 
+    await loadOrgTree(); // تحديث الهيكل الإداري
+  }
+}
+
+// ===== 7) خريطة المندوبين (للمدير والمشرف) =====
+const STALE_MS = 2 * 60 * 1000;   // دقيقتان دون تحديث = الموقع قديم
+let map = null, trail = null, selected = null, fitted = false;
+const markers = {};
+state.team = [];
+
+function initMap(){
+  if (typeof L === "undefined") { $("teamMsg").textContent = "تعذر تحميل الخريطة. تحقق من الاتصال."; return; }
+  if (map) { setTimeout(() => map.invalidateSize(), 150); return; }
+  map = L.map("map").setView([33.2, 44.3], 6);   // العراق
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+  setTimeout(() => map.invalidateSize(), 250);
+}
+const agoText = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "الآن" : "منذ " + m + " دقيقة"; };
+
+async function loadTeam(){
+  const r = await db.from("v_team").select("*");
+  if (r.error) { $("teamMsg").textContent = "خطأ في قراءة المندوبين: " + r.error.message; return; }
+  $("teamMsg").textContent = "";
+  state.team = r.data; renderTeam(); loadTeamStats();
+  if (selected) drawTrail(selected);
+}
+
+function isLive(t){ return t.on_shift && t.last_seen && (Date.now() - new Date(t.last_seen)) < STALE_MS; }
+
+function renderTeam(){
+  const list = $("teamList"); list.textContent = "";
+  const keep = new Set();
+  state.team.forEach((t) => {
+    const live = isLive(t);
+    if (map && t.lat != null && t.lng != null) {
+      keep.add(t.rep_id);
+      let m = markers[t.rep_id];
+      if (!m) {
+        m = L.circleMarker([t.lat, t.lng], { radius: 9, color: "#fff", weight: 2, fillOpacity: 1 }).addTo(map);
+        m.bindTooltip(t.full_name, { permanent: true, direction: "top", offset: [0, -8] });
+        m.on("click", () => selectRep(t.rep_id));
+        markers[t.rep_id] = m;
+      }
+      m.setLatLng([t.lat, t.lng]).setStyle({ fillColor: live ? "#15803d" : "#6b7280" });
+    }
+    const row = document.createElement("div"); row.className = "row"; row.style.cursor = "pointer";
+    const a = document.createElement("span"); a.textContent = t.full_name + (t.provinces ? " · " + t.provinces : "");
+    const b = document.createElement("span"); b.className = live ? "on" : "mu";
+    b.textContent = live ? "● متصل · " + agoText(t.last_seen)
+      : t.on_shift ? "◌ انقطع · " + (t.last_seen ? agoText(t.last_seen) : "")
+      : "خارج الدوام";
+    const c = document.createElement("div"); c.className = "mu"; c.style.flexBasis = "100%";
+    c.textContent = "زيارات اليوم: " + t.visits_today + " · طلبيات اليوم: " + t.orders_today + (t.is_mock ? " · ⚠ موقع مشتبه" : "");
+    row.style.flexWrap = "wrap"; row.append(a, b, c);
+    row.onclick = () => selectRep(t.rep_id);
+    list.append(row);
+  });
+  Object.keys(markers).forEach((id) => { if (!keep.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
+  if (!fitted && keep.size) { fitAll(); fitted = true; }
+}
+
+function fitAll(){
+  const ms = Object.values(markers); if (!map || !ms.length) return;
+  if (ms.length === 1) { map.setView(ms[0].getLatLng(), 14); return; }
+  map.fitBounds(L.featureGroup(ms).getBounds().pad(0.2));
+}
+$("fitBtn").onclick = () => { selected = null; if (trail) { map.removeLayer(trail); trail = null; } fitAll(); };
+
+async function selectRep(id){
+  selected = id;
+  const m = markers[id]; if (m) map.setView(m.getLatLng(), 15);
+  await drawTrail(id);
+}
+
+// مسار المندوب خلال دوامه الحالي/الأخير من نقاط الموقع
+async function drawTrail(id){
+  const t = state.team.find((x) => x.rep_id === id);
+  if (trail) { map.removeLayer(trail); trail = null; }
+  if (!t || !t.started_at) return;
+  const r = await db.from("location_pings").select("lat, lng, at").eq("rep_id", id)
+    .gte("at", t.started_at).order("at", { ascending:true }).limit(1000);
+  if (r.error || !r.data.length) return;
+  trail = L.polyline(r.data.map((p) => [p.lat, p.lng]), { color:"#0f766e", weight:4, opacity:0.85, dashArray:"6 6" }).addTo(map);
+}
+
+// ===== 8) المخزون (حسب المذخر) =====
+const daysLeft = (d) => Math.round((new Date(d) - new Date(todayIQ())) / 86400000);
+const stMsg = (t, ok) => { $("stockMsg").className = ok ? "on" : "err"; $("stockMsg").textContent = t || ""; };
+const fillSel = (id, items, label) => {   // يملأ قائمة منسدلة ويحافظ على الاختيار الحالي
+  const sel = $(id), keep = sel.value; sel.textContent = "";
+  items.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = label(x); sel.append(o); });
+  if (keep) sel.value = keep;
+};
+
+async function loadWhNames(){
+  const r = await db.from("locations").select("id, name").eq("kind", "warehouse");
+  if (!r.error) { state.whNames = {}; r.data.forEach((x) => { state.whNames[x.id] = x.name; }); }
+}
+
+async function loadStock(){
+  const [bal, bat, prod, loc] = await Promise.all([
+    db.from("stock_balance").select("location_id, batch_id, qty"),
+    db.from("batches").select("id, product_id, batch_no, expiry_date"),
+    db.from("products").select("id, name").order("name"),
+    db.from("locations").select("id, name").eq("kind", "warehouse").order("name")]);
+  const bad = [bal, bat, prod, loc].find((x) => x.error);
+  if (bad) { stMsg("خطأ في المخزون: " + bad.error.message); return; }
+
+  const whs = loc.data.filter((x) => state.role !== "warehouse" || x.id === state.myLoc);
+  const B = Object.fromEntries(bat.data.map((x) => [x.id, x]));
+  const P = Object.fromEntries(prod.data.map((x) => [x.id, x.name]));
+  fillSel("stWh", whs, (x) => "المذخر: " + x.name);
+  fillSel("rcProd", prod.data, (x) => x.name);
+
+  const byWh = {};
+  bal.data.filter((r) => r.qty > 0 && B[r.batch_id]).forEach((r) => {
+    const b = B[r.batch_id], w = (byWh[r.location_id] = byWh[r.location_id] || {});
+    (w[b.product_id] = w[b.product_id] || []).push({ b, qty: r.qty });
+  });
+
+  const box = $("stockList"); box.textContent = "";
+  if (!whs.length) { box.textContent = state.role === "warehouse" ? "حسابك غير مرتبط بمذخر بعد. اطلب من مدير المكتب ربطه." : "لا توجد مذاخر."; return; }
+  whs.forEach((w) => {
+    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "10px 0 4px"; t.textContent = "مخزون " + w.name; box.append(t);
+    const stock = byWh[w.id] || {};
+    if (!Object.keys(stock).length) { const e = document.createElement("div"); e.className = "mu"; e.textContent = "لا توجد كميات."; box.append(e); }
+    Object.keys(stock).sort((a, b) => P[a].localeCompare(P[b])).forEach((pid) => {
+      const items = stock[pid].sort((a, b) => new Date(a.b.expiry_date) - new Date(b.b.expiry_date));
+      const valid = items.filter((i) => daysLeft(i.b.expiry_date) > 0).reduce((a, i) => a + i.qty, 0);
+      const row = document.createElement("div"); row.className = "row";
+      const n = document.createElement("span"); n.textContent = P[pid];
+      const q = document.createElement("b"); q.textContent = valid + " صالح"; row.append(n, q); box.append(row);
+      items.forEach((i) => {
+        const d = daysLeft(i.b.expiry_date);
+        const x = document.createElement("div"); x.className = d <= 0 ? "err" : d <= 90 ? "warn" : "mu";
+        x.style.fontSize = "13px"; x.style.paddingRight = "10px";
+        x.textContent = "تشغيلة " + i.b.batch_no + ": " + i.qty + " · ينتهي " + i.b.expiry_date + (d <= 0 ? " (منتهية)" : d <= 90 ? " (قريبة الانتهاء)" : "");
+        box.append(x);
+      });
+    });
+  });
+}
+
+$("rcBtn").onclick = async () => {
+  const qty = parseInt($("rcQty").value, 10), batch = $("rcBatch").value.trim(), exp = $("rcExp").value;
+  if (!batch || !exp || !(qty >= 1)) { stMsg("أدخل رقم التشغيلة وتاريخ الانتهاء والكمية."); return; }
+  if (daysLeft(exp) <= 0 && !confirm("تاريخ الانتهاء قديم أو اليوم. هل تريد المتابعة؟")) return;
+  const r = await db.rpc("receive_stock", { p_location: $("stWh").value, p_product: $("rcProd").value, p_batch_no: batch, p_expiry: exp, p_qty: qty });
+  if (r.error) { stMsg("تعذر تسجيل الاستلام: " + r.error.message); return; }
+  $("rcBatch").value = ""; $("rcQty").value = ""; stMsg("تم تسجيل الاستلام ✓", true); await loadStock();
+};
+
+// ===== 9) نشاط المندوب (شاشة تفصيلية للمكتب) =====
+const MGR_BOXES = ["teamBox", "orgBox", "mapBox", "offBox", "stockBox", "monthBox"];
+state.rd = null; state.repId = null; state.rtab = "orders"; state.rmonth = null;
+let hiddenBoxes = [];
+
+const monthRange = (m) => {
+  const [y, mo] = m.split("-").map(Number), n = new Date(Date.UTC(y, mo, 1));
+  const nm = n.getUTCFullYear() + "-" + String(n.getUTCMonth() + 1).padStart(2, "0");
+  return { s: new Date(m + "-01T00:00:00+03:00").toISOString(), e: new Date(nm + "-01T00:00:00+03:00").toISOString(), d1: m + "-01", d2: nm + "-01" };
+};
+const dOnly = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day: "numeric", month: "numeric" });
+const minsBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+const hmFmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+const monthLabel = (m) => new Date(m + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month: "long", year: "numeric", timeZone: "UTC" });
+const KIND_AR = { pharmacy: "صيدلية", doctor: "طبيب", clinic: "عيادة", hospital: "مستشفى" };
+
+function tbl(headers){
+  const t = document.createElement("table"); t.className = "tbl"; const h = document.createElement("tr");
+  headers.forEach((x) => { const th = document.createElement("th"); th.textContent = x; h.append(th); }); t.append(h); return t;
+}
+function trow(t, cells, cls){
+  const r = document.createElement("tr"); if (cls) r.className = cls;
+  cells.forEach((c) => { const td = document.createElement("td"); td.textContent = c; r.append(td); }); t.append(r);
+}
+
+// بطاقة "المندوبون": إحصاءات كل مندوب على حدة
+async function loadTeamStats(){
+  const cm = todayIQ().slice(0, 7) + "-01";
+  const r = await db.from("v_sales_by_rep").select("rep_id, orders, sales").eq("month", cm);
+  const M = r.error ? {} : Object.fromEntries(r.data.map((x) => [x.rep_id, x]));
+  const box = $("teamStats"); box.textContent = "";
+  if (!state.team.length) { box.textContent = "لا يوجد مندوبون."; return; }
+  state.team.forEach((t) => {
+    const m = M[t.rep_id] || { orders: 0, sales: 0 }, live = isLive(t);
+    const c = document.createElement("div"); c.className = "oc"; c.style.cursor = "pointer";
+    const head = document.createElement("div"); head.className = "row";
+    const n = document.createElement("b"); n.textContent = t.full_name;
+    const st = document.createElement("span"); st.className = "st " + (live ? "s-delivered" : t.on_shift ? "s-new" : "s-cancelled");
+    st.textContent = live ? "متصل" : t.on_shift ? "منقطع" : "خارج الدوام"; head.append(n, st); c.append(head);
+    if (t.provinces) { const p = document.createElement("div"); p.className = "mu"; p.textContent = t.provinces; c.append(p); }
+    const chips = document.createElement("div"); chips.className = "chips";
+    ["زيارات اليوم: " + t.visits_today, "طلبيات اليوم: " + t.orders_today, "طلبيات الشهر: " + m.orders, "مبيعات الشهر: " + fmtMoney(m.sales)]
+      .forEach((x) => { const ch = document.createElement("span"); ch.className = "chip"; ch.textContent = x; chips.append(ch); });
+    c.append(chips); c.onclick = () => openRep(t.rep_id); box.append(c);
+  });
+}
+
+async function openRep(id){
+  state.repId = id; state.rtab = "orders"; state.rmonth = state.month || todayIQ().slice(0, 7);
+  hiddenBoxes = MGR_BOXES.filter((b) => !$(b).classList.contains("hide"));
+  hiddenBoxes.forEach((b) => show(b, false)); show("repView", true);
+  window.scrollTo(0, 0); await loadRepDetail();
+}
+function closeRep(){ state.repId = null; show("repView", false); hiddenBoxes.forEach((b) => show(b, true)); hiddenBoxes = []; }
+$("repBack").onclick = closeRep;
+$("repRefresh").onclick = () => loadRepDetail();
+$("tabUnv").onclick = () => setRepTab("unvisited");
+$("tabRep").onclick = () => setRepTab("reports");
+$("rmPrev").onclick = () => shiftRepMonth(-1);
+$("rmNext").onclick = () => shiftRepMonth(1);
+function shiftRepMonth(d){
+  const [y, m] = state.rmonth.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1));
+  state.rmonth = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadRepDetail();
+}
+function setRepTab(t){ state.rtab = t; renderRepTiles(); renderRepContent(); }
+
+async function loadRepDetail(){
+  const id = state.repId; if (!id) return;
+  const t = state.team.find((x) => x.rep_id === id), R = monthRange(state.rmonth);
+  $("repName").textContent = t ? t.full_name : "";
+  $("repStatus").textContent = t ? (t.provinces || "") : "";
+  $("rmLabel").textContent = monthLabel(state.rmonth); $("repMsg").textContent = "";
+  const since14 = new Date(Date.now() - 14 * 86400000).toISOString();
+  const [o, v, s2, rp, rt, cu, v14] = await Promise.all([
+    db.from("orders").select("id, order_no, status, created_at, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, line_total, products(name))")
+      .eq("rep_id", id).neq("status", "cancelled").gte("created_at", R.s).lt("created_at", R.e).order("created_at"),
+    db.from("visits").select("id, check_in, check_out, outcome, notes, customers(name, kind)")
+      .eq("rep_id", id).gte("check_in", R.s).lt("check_in", R.e).order("check_in"),
+    db.from("shifts").select("id, started_at, ended_at").eq("rep_id", id).gte("started_at", R.s).lt("started_at", R.e).order("started_at"),
+    db.from("daily_reports").select("report_date, sales_summary, market_notes, competitor_notes").eq("rep_id", id).gte("report_date", R.d1).lt("report_date", R.d2).order("report_date"),
+    db.from("rep_territories").select("territory_id").eq("rep_id", id),
+    db.from("customers").select("id, name, territory_id").eq("kind", "pharmacy").eq("is_active", true),
+    db.from("visits").select("customer_id").eq("rep_id", id).gte("check_in", since14)]);
+  const bad = [o, v, s2, rp, rt, cu, v14].find((x) => x.error);
+  if (bad) { $("repMsg").textContent = "خطأ: " + bad.error.message; return; }
+  const terr = new Set(rt.data.map((x) => x.territory_id)), seen = new Set(v14.data.map((x) => x.customer_id));
+  state.rd = { orders: o.data, visits: v.data, shifts: s2.data, reports: rp.data,
+               unvisited: cu.data.filter((c) => terr.has(c.territory_id) && !seen.has(c.id)) };
+  renderRepTiles(); renderRepContent();
+}
+
+function renderRepTiles(){
+  const d = state.rd, box = $("repTiles"); box.textContent = "";
+  if (!d) return;
+  const sales = d.orders.reduce((a, o) => a + o.order_items.reduce((x, i) => x + Number(i.line_total), 0), 0);
+  const t = state.team.find((x) => x.rep_id === state.repId);
+  const status = t ? (isLive(t) ? "متصل الآن" : t.on_shift ? "منقطع" : "خارج الدوام") : "—";
+  [["orders", d.orders.length, "طلبيات الشهر"], ["orders", fmtMoney(sales), "المبيعات"],
+   ["visits", d.visits.length, "زيارات الشهر"], ["attendance", status, "حالة المندوب"]].forEach(([tab, val, label]) => {
+    const tile = document.createElement("div"); tile.className = "tile" + (state.rtab === tab ? " sel" : "");
+    const b = document.createElement("b"); b.textContent = val; const sp = document.createElement("span"); sp.textContent = label;
+    tile.append(b, sp); tile.onclick = () => setRepTab(tab); box.append(tile);
+  });
+}
+
+function renderRepContent(){
+  const d = state.rd, box = $("repContent"); box.textContent = "";
+  if (!d) return;
+  const title = (x) => { const h = document.createElement("h3"); h.textContent = x; box.append(h); };
+  if (state.rtab === "orders") {
+    title("ملخص الطلبيات – " + monthLabel(state.rmonth));
+    if (!d.orders.length) { box.append(document.createTextNode("لا توجد طلبيات في هذا الشهر.")); return; }
+    const by = {};
+    d.orders.forEach((o) => { const n = o.customers ? o.customers.name : "—"; (by[n] = by[n] || []).push(o); });
+    const t = tbl(["الصيدلية", "التاريخ", "المنتج", "الكمية", "المذخر", "المبلغ"]);
+    let gq = 0, gb = 0, gs = 0;
+    Object.keys(by).sort((a, b) => a.localeCompare(b)).forEach((name) => {
+      let q = 0, bn = 0, sm = 0, first = true;
+      by[name].forEach((o) => o.order_items.forEach((i) => {
+        q += i.qty; bn += i.bonus_qty; sm += Number(i.line_total);
+        trow(t, [first ? name : "", dOnly(o.created_at), i.products ? i.products.name : "",
+                 i.qty + (i.bonus_qty ? " + " + i.bonus_qty + " بونص" : ""), state.whNames[o.warehouse_id] || "—", fmtMoney(i.line_total)]);
+        first = false;
+      }));
+      trow(t, ["مجموع " + name, "", "", q + (bn ? " + " + bn : ""), "", fmtMoney(sm)], "sub");
+      gq += q; gb += bn; gs += sm;
+    });
+    trow(t, ["المجموع الكلي للشهر", "", "", gq + (gb ? " + " + gb : ""), "", fmtMoney(gs)], "tot");
+    box.append(t);
+    const n = document.createElement("div"); n.className = "mu"; n.style.marginTop = "6px";
+    n.textContent = d.orders.length + " طلبية · " + Object.keys(by).length + " صيدلية · لا تشمل الطلبيات الملغاة."; box.append(n);
+  } else if (state.rtab === "visits") {
+    title("زيارات " + monthLabel(state.rmonth));
+    if (!d.visits.length) { box.append(document.createTextNode("لا توجد زيارات.")); return; }
+    const t = tbl(["التاريخ", "العميل", "النوع", "المدة", "النتيجة", "ملاحظات"]);
+    d.visits.forEach((x) => trow(t, [dOnly(x.check_in) + " " + fmtTime(x.check_in), x.customers ? x.customers.name : "", x.customers ? (KIND_AR[x.customers.kind] || "") : "",
+      x.check_out ? minsBetween(x.check_in, x.check_out) + " د" : "مفتوحة", x.outcome || "", x.notes || ""]));
+    box.append(t);
+  } else if (state.rtab === "attendance") {
+    title("الحضور والانصراف – " + monthLabel(state.rmonth));
+    if (!d.shifts.length) { box.append(document.createTextNode("لا يوجد سجل دوام.")); return; }
+    const t = tbl(["التاريخ", "بدأ", "انتهى", "المدة"]); let total = 0;
+    d.shifts.forEach((x) => {
+      const m = minsBetween(x.started_at, x.ended_at || new Date().toISOString()); total += m;
+      trow(t, [dOnly(x.started_at), fmtTime(x.started_at), x.ended_at ? fmtTime(x.ended_at) : "مفتوح", hmFmt(m) + " س"]);
+    });
+    trow(t, ["المجموع", "", "", hmFmt(total) + " س"], "tot"); box.append(t);
+  } else if (state.rtab === "unvisited") {
+    title("صيدليات منطقته غير المزارة (آخر 14 يوماً)");
+    if (!d.unvisited.length) { box.append(document.createTextNode("زار كل صيدليات منطقته.")); return; }
+    d.unvisited.forEach((c) => { const r = document.createElement("div"); r.className = "row"; r.textContent = c.name; box.append(r); });
+  } else if (state.rtab === "reports") {
+    title("التقارير اليومية – " + monthLabel(state.rmonth));
+    if (!d.reports.length) { box.append(document.createTextNode("لا توجد تقارير.")); return; }
+    d.reports.forEach((x) => {
+      const c = document.createElement("div"); c.className = "oc";
+      const h = document.createElement("b"); h.textContent = x.report_date; c.append(h);
+      [["المبيعات", x.sales_summary], ["السوق", x.market_notes], ["المنافسون", x.competitor_notes]].forEach(([k, v]) => {
+        const l = document.createElement("div"); l.className = "oi"; l.textContent = k + ": " + (v || "—"); c.append(l); });
+      box.append(c);
+    });
+  }
+}
+
+// ===== 10) الهيكل الإداري (إدارة وتعيين المسؤولين) =====
+async function loadOrgTree() {
+  if (!["admin", "supervisor", "team_leader"].includes(state.role)) return;
+  const box = $("orgTree");
+  box.textContent = "جارٍ التحميل...";
+  $("orgMsg").textContent = "";
+
+  const { data: users, error } = await db.from("profiles").select("id, full_name, role, supervisor_id").order("role").order("full_name");
+  if (error) { $("orgMsg").textContent = "خطأ: " + error.message; box.textContent = ""; return; }
+
+  let eligibleUsers = [];
+  if (state.role === "admin") {
+    eligibleUsers = users.filter(u => u.role !== "admin" && u.id !== state.user.id);
+  } else if (state.role === "supervisor") {
+    eligibleUsers = users.filter(u => (u.role === "team_leader" || u.role === "rep") && u.supervisor_id === state.user.id);
+  } else if (state.role === "team_leader") {
+    eligibleUsers = users.filter(u => u.role === "rep" && u.supervisor_id === state.user.id);
+  }
+
+  box.textContent = "";
+  if (!eligibleUsers.length) {
+    box.innerHTML = "<div class='mu'>لا يوجد أعضاء في فريقك للتحكم بهم حالياً.</div>";
+    return;
+  }
+
+  eligibleUsers.forEach(u => {
+    const row = document.createElement("div"); row.className = "row"; row.style.flexWrap = "wrap"; row.style.alignItems = "center";
+    const name = document.createElement("span"); name.style.flexBasis = "100%"; name.style.marginBottom = "4px";
+    name.innerHTML = `<b>${u.full_name}</b> <span class="tag">${ROLES[u.role]}</span>`;
+    
+    const sel = document.createElement("select"); sel.style.margin = "0"; sel.style.width = "60%";
+    let possibleSup = (state.role === "admin") 
+      ? users.filter(p => ["admin", "supervisor", "team_leader"].includes(p.role) && p.id !== u.id)
+      : users.filter(p => p.id === state.user.id);
+    
+    sel.innerHTML = `<option value="">-- بدون مسؤول --</option>`;
+    possibleSup.forEach(s => {
+      const o = document.createElement("option"); o.value = s.id;
+      o.textContent = s.full_name + " (" + ROLES[s.role] + ")";
+      if (u.supervisor_id === s.id) o.selected = true;
+      sel.append(o);
+    });
+
+    const btn = document.createElement("button"); btn.className = "sm"; btn.style.width = "35%"; btn.textContent = "حفظ";
+    btn.onclick = async () => {
+      btn.disabled = true;
+      const newSup = sel.value || null;
+      const { error: updErr } = await db.from("profiles").update({ supervisor_id: newSup }).eq("id", u.id);
+      btn.disabled = false;
+      if (updErr) { $("orgMsg").textContent = "تعذر الحفظ: " + updErr.message; }
+      else {
+        $("orgMsg").className = "on"; $("orgMsg").textContent = "تم تحديث المسؤول لـ " + u.full_name + " ✓";
+        setTimeout(() => $("orgMsg").textContent = "", 3000);
+      }
+    };
+    row.append(name, sel, btn); box.append(row);
+  });
+}
+
+// ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
+db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
+</script>
+</body>
+</html>
