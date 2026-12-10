@@ -64,7 +64,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.22</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.23</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -205,7 +205,7 @@
       <div id="reportMsg" class="mu"></div>
     </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.22</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.23</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -631,8 +631,18 @@ async function loadTasks(){
 
   if (isMgr) {
     $("taskForm").classList.remove("hide");
-    // جلب الأشخاص المسموح بإرسال مهام لهم (قاعدة البيانات تفلترهم تلقائياً بحسب رتبتك)
-    const users = await db.from("profiles").select("id, full_name, role").in("role", ["supervisor", "team_leader", "rep"]).eq("is_active", true).neq("id", state.user.id).order("role");
+    let q = db.from("profiles").select("id, full_name, role").eq("is_active", true).neq("id", state.user.id).order("full_name");
+    
+    // التعديل الجديد: فلترة القائمة المنسدلة
+    if (state.role === 'admin' || state.role === 'office') {
+      q = q.eq('role', 'supervisor'); // المدير يرى المشرفين فقط
+    } else if (state.role === 'supervisor') {
+      q = q.eq('role', 'rep'); // المشرف يرى المندوبين (RLS سيفلترهم لتابعينه فقط)
+    } else {
+      q = q.in("role", ["rep", "team_leader"]); // احتياط لقائد الفريق
+    }
+    
+    const users = await q;
     const sel = $("taskRep"); sel.textContent = "";
     if (users.data && users.data.length > 0) {
       users.data.forEach(u => {
@@ -649,7 +659,6 @@ async function loadTasks(){
   }
 
   const q = db.from("tasks").select("id, title, description, status, created_at, assigned_to, assigned_by, profiles!tasks_assigned_to_fkey(full_name)").order("created_at", { ascending: false });
-  // قاعدة البيانات تفلتر المهام تلقائياً، لكن نضع هذا الاحتياط للمندوب لزيادة السرعة
   if (!isMgr) q.eq("assigned_to", state.user.id);
   
   const r = await q;
