@@ -9,7 +9,7 @@
   @media (prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--tx:#e8eef3;--mu:#93a2b0;--pr:#2dd4bf;--pt:#06201d;--bd:#2b3743;--er:#f87171;--ok:#4ade80}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;
-       padding:env(safe-area-inset-top,0px) 12px env(safe-area-inset-bottom,0px)}
+       padding:env(safe-area-inset-top,0px) 12px calc(env(safe-area-inset-bottom,0px) + 96px)}
   main{max-width:640px;margin:0 auto;padding:12px 0}
   .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
   h1{font-size:20px;margin:8px 0 12px} h3{margin:0 0 10px;font-size:15px}
@@ -46,13 +46,24 @@
   .tbl tr.sub td{background:var(--bg);font-weight:700}
   .tbl tr.tot td{font-weight:800;border-top:2px solid var(--tx);font-size:13px}
   button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
+  #tabbar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-width:640px;margin:0 auto;
+          background:var(--card);border:1px solid var(--bd);border-radius:28px;display:flex;justify-content:space-around;
+          padding:6px 4px;box-shadow:0 6px 20px rgba(0,0,0,.16);z-index:1000}
+  #tabbar.hide{display:none}
+  .tabbtn{flex:1;background:none;border:0;color:var(--mu);padding:6px 2px;display:flex;flex-direction:column;align-items:center;
+          gap:2px;font-size:10.5px;font-weight:600;position:relative;margin:0;width:auto;border-radius:20px}
+  .tabbtn.on{color:var(--pr);background:color-mix(in srgb, var(--pr) 14%, transparent)}
+  .tabbtn svg{display:block}
+  .badge{position:absolute;top:0;left:calc(50% + 2px);background:#d32f2f;color:#fff;border-radius:99px;font-size:10px;
+         min-width:18px;height:18px;line-height:18px;padding:0 4px;text-align:center;font-weight:700}
+  .badge.hide{display:none}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
 </style>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.16</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.20</span></h1>
 
   <!-- شاشة تسجيل الدخول -->
   <section id="loginBox" class="card">
@@ -173,7 +184,7 @@
       <div class="row"><button id="mPrev" class="sm ghost">السابق ▶</button><b id="mLabel"></b><button id="mNext" class="sm ghost">◀ التالي</button></div>
       <div id="monthRows"></div>
     </div>
-    <div class="card">
+    <div id="custBox" class="card hide">
       <h3>العملاء المسموح لي برؤيتهم</h3>
       <div id="customers"></div>
     </div>
@@ -185,8 +196,11 @@
       <button id="reportBtn">إرسال التقرير</button>
       <div id="reportMsg" class="mu"></div>
     </div>
+    <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.20</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
+    <nav id="tabbar" class="hide"></nav>
   </section>
 </main>
 
@@ -220,6 +234,7 @@ $("loginBtn").onclick = async () => {
 $("logoutBtn").onclick = async () => {
   stopTracking(); stopPolling(); await db.auth.signOut();
   state.shift = null; state.visit = null; state.visits = []; state._sid = undefined;
+  show("tabbar", false); state.tab = null; state.repMode = false;
   showLogin();
 };
 function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList.remove("hide"); }
@@ -658,6 +673,7 @@ async function loadWhOrders(){
   const r = await db.from("orders").select(ORDER_SEL).in("status", ["new", "preparing", "released"]).order("created_at", { ascending:true });
   if (r.error) { $("whOrders").textContent = "خطأ: " + r.error.message; return; }
   const box = $("whOrders"); box.textContent = "";
+  state.newOrders = r.data.filter((o) => o.status === "new").length; updateBadges();
   if (!r.data.length) { box.textContent = state.myLoc ? "لا توجد طلبيات بانتظار التجهيز." : "حسابك غير مرتبط بمذخر بعد. اطلب من مدير المكتب ربطه."; return; }
   r.data.forEach((o) => {
     const c = orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""), "المندوب: " + (state.names[o.rep_id] || "—"));
@@ -709,15 +725,16 @@ async function loadMonth(){
 // ---- تهيئة الشاشة حسب الدور + تحديث تلقائي كل 15 ثانية ----
 async function setupRole(){
   const R = state.role, mgr = MANAGER_ROLES.includes(R);
-  show("orderBox", R === "rep"); show("myOrdersBox", R === "rep");
-  show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); show("teamBox", mgr); show("orgBox", mgr); if (mgr) initMap();
-  show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
+  show("rcForm", ["warehouse", "admin"].includes(R));
+  if (mgr) initMap();
+  buildTabs();
   if (R === "rep") await loadOrderForm();
   stopPolling(); await loadWhNames(); await refreshRole(); if (mgr) await loadOrgTree();
   pollId = setInterval(refreshRole, 15000);
 }
 function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
-async function refreshRole(){
+async function refreshRole(){ await refreshRole0(); await loadAlerts(); }
+async function refreshRole0(){
   if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
   else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
   else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); await loadTeam(); if (["admin", "office"].includes(state.role)) await loadStock(); }
@@ -921,11 +938,9 @@ async function loadTeamStats(){
 
 async function openRep(id){
   state.repId = id; state.rtab = "orders"; state.rmonth = state.month || todayIQ().slice(0, 7);
-  hiddenBoxes = MGR_BOXES.filter((b) => !$(b).classList.contains("hide"));
-  hiddenBoxes.forEach((b) => show(b, false)); show("repView", true);
-  window.scrollTo(0, 0); await loadRepDetail();
+  state.repMode = true; applyTab(); await loadRepDetail();
 }
-function closeRep(){ state.repId = null; show("repView", false); hiddenBoxes.forEach((b) => show(b, true)); hiddenBoxes = []; }
+function closeRep(){ state.repId = null; state.repMode = false; applyTab(); }
 $("repBack").onclick = closeRep;
 $("repRefresh").onclick = () => loadRepDetail();
 $("tabUnv").onclick = () => setRepTab("unvisited");
@@ -1094,6 +1109,113 @@ async function loadOrgTree(){
     });
   walk("root", 0);
   if (!box.children.length) box.textContent = "لا يوجد هيكل بعد.";
+}
+
+// ===== 11) التنقل السفلي (حسب الدور) + مركز التنبيهات =====
+const ICON = {
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>',
+  box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>',
+  pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>'
+};
+const svgIcon = (n) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
+state.tab = null; state.tabs = []; state.repMode = false; state.alerts = []; state.unseen = 0; state.newOrders = 0; state.prevSeen = 0; state.mapFitted = false;
+const ALL_BOXES = ["repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "alertBox", "acctBox", "repView"];
+$("acctBox").append($("logoutBtn"), $("appErr"));   // زر الخروج ضمن تبويب "حسابي/المزيد"
+
+function tabsFor(R){
+  const alerts = { id: "alerts", label: "التنبيهات", icon: "bell", boxes: ["alertBox"] };
+  if (R === "rep") return [
+    { id: "home", label: "الرئيسية", icon: "home", boxes: ["repBox", "custBox"] },
+    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["orderBox", "myOrdersBox"] },
+    { id: "stock", label: "المتوفر", icon: "box", boxes: ["myStockBox"] },
+    alerts,
+    { id: "me", label: "حسابي", icon: "user", boxes: ["reportBox", "acctBox"] }];
+  if (R === "warehouse") return [
+    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["whBox"] },
+    { id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] },
+    alerts,
+    { id: "me", label: "حسابي", icon: "user", boxes: ["acctBox"] }];
+  const tabs = [
+    { id: "team", label: "الفريق", icon: "users", boxes: ["teamBox"] },
+    { id: "map", label: "الخريطة", icon: "pin", boxes: ["mapBox"] },
+    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["offBox", "monthBox"] }];
+  if (["admin", "office"].includes(R)) tabs.push({ id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] });
+  tabs.push(alerts, { id: "more", label: "المزيد", icon: "menu", boxes: ["orgBox", "custBox", "acctBox"] });
+  return tabs;
+}
+
+function buildTabs(){
+  state.tabs = tabsFor(state.role);
+  const nav = $("tabbar"); nav.textContent = "";
+  state.tabs.forEach((t) => {
+    const b = document.createElement("button"); b.className = "tabbtn"; b.dataset.id = t.id;
+    b.innerHTML = svgIcon(t.icon) + "<span>" + t.label + "</span>";      // نصوص ثابتة من الكود فقط
+    const bd = document.createElement("span"); bd.className = "badge hide"; bd.id = "bd-" + t.id; b.append(bd);
+    b.onclick = () => { state.repMode = false; state.tab = t.id; applyTab(); };
+    nav.append(b);
+  });
+  show("tabbar", true);
+  if (!state.tabs.some((t) => t.id === state.tab)) state.tab = state.tabs[0].id;
+  if (!getSeen()) setSeen(Date.now());          // أول مرة: لا نُظهر قديم الأحداث كتنبيهات جديدة
+  state.prevSeen = getSeen();
+  applyTab(); updateBadges();
+}
+
+function applyTab(){
+  const tab = state.tabs.find((t) => t.id === state.tab) || state.tabs[0];
+  ALL_BOXES.forEach((b) => show(b, state.repMode ? b === "repView" : tab.boxes.includes(b)));
+  document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("on", !state.repMode && b.dataset.id === tab.id));
+  if (!state.repMode && tab.id === "alerts") markAlertsSeen();
+  if (map && tab.boxes.includes("mapBox") && !state.repMode) setTimeout(() => { map.invalidateSize(); if (!state.mapFitted) { fitAll(); state.mapFitted = true; } }, 120);
+  window.scrollTo(0, 0);
+}
+
+function updateBadges(){
+  const set = (id, n) => { const e = $("bd-" + id); if (!e) return; e.textContent = n > 9 ? "9+" : String(n); e.classList.toggle("hide", !(n > 0)); };
+  set("alerts", state.unseen);
+  set("orders", state.role === "warehouse" ? state.newOrders : 0);
+}
+
+// ---- مركز التنبيهات: أحداث الطلبيات التي يحق لك رؤيتها ----
+const EVT = { new: "طلبية جديدة", preparing: "بدأ التجهيز", released: "تم التخريج", delivered: "تم التسليم", cancelled: "أُلغيت" };
+const seenKey = () => "medrep_seen_" + (state.user ? state.user.id : "");
+const getSeen = () => { try { return Number(localStorage.getItem(seenKey()) || 0); } catch (e) { return 0; } };
+const setSeen = (v) => { try { localStorage.setItem(seenKey(), String(v)); } catch (e) {} };
+
+async function loadAlerts(){
+  const r = await db.from("order_events")
+    .select("id, status, at, actor_id, orders(order_no, rep_id, warehouse_id, customers(name))")
+    .order("at", { ascending: false }).limit(40);
+  if (r.error) { $("alertList").textContent = "خطأ في التنبيهات: " + r.error.message; return; }
+  state.alerts = r.data.filter((e) => e.orders);
+  const seen = getSeen(), onTab = state.tab === "alerts" && !state.repMode;
+  state.unseen = onTab ? 0 : state.alerts.filter((e) => e.actor_id !== state.user.id && new Date(e.at).getTime() > seen).length;
+  if (onTab) setSeen(Date.now());
+  renderAlerts(); updateBadges();
+}
+function markAlertsSeen(){ state.prevSeen = getSeen(); setSeen(Date.now()); state.unseen = 0; updateBadges(); renderAlerts(); }
+
+function alertText(e){
+  const o = e.orders, cust = o.customers ? o.customers.name : "", n = "#" + o.order_no, rep = state.names[o.rep_id] || "المندوب";
+  if (state.role === "rep") return "طلبيتك " + n + " (" + cust + "): " + EVT[e.status];
+  if (state.role === "warehouse") return e.status === "new" ? "طلبية جديدة " + n + " من " + rep + " إلى " + cust : "الطلبية " + n + " (" + cust + "): " + EVT[e.status];
+  return rep + " – طلبية " + n + " إلى " + cust + ": " + EVT[e.status];
+}
+function renderAlerts(){
+  const box = $("alertList"); box.textContent = "";
+  if (!state.alerts.length) { box.textContent = "لا توجد تنبيهات."; return; }
+  state.alerts.forEach((e) => {
+    const fresh = e.actor_id !== state.user.id && new Date(e.at).getTime() > state.prevSeen;
+    const row = document.createElement("div"); row.className = "row";
+    const a = document.createElement("span"); a.textContent = (fresh ? "● " : "") + alertText(e); if (fresh) a.style.fontWeight = "700";
+    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtDT(e.at);
+    row.append(a, b); box.append(row);
+  });
 }
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
