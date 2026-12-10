@@ -52,7 +52,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.15</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.16</span></h1>
 
   <!-- شاشة تسجيل الدخول -->
   <section id="loginBox" class="card">
@@ -140,7 +140,6 @@
     </div>
     <div id="orgBox" class="card hide">
       <h3>🏢 الهيكل الإداري</h3>
-      <div class="mu" style="margin-bottom:10px">تعيين المسؤول المباشر لكل موظف.</div>
       <div id="orgTree"></div>
       <div id="orgMsg" class="err"></div>
     </div>
@@ -714,18 +713,14 @@ async function setupRole(){
   show("whBox", R === "warehouse"); show("offBox", mgr); show("monthBox", mgr); show("mapBox", mgr); show("teamBox", mgr); show("orgBox", mgr); if (mgr) initMap();
   show("stockBox", ["warehouse", "admin", "office"].includes(R)); show("rcForm", ["warehouse", "admin"].includes(R)); show("myStockBox", R === "rep");
   if (R === "rep") await loadOrderForm();
-  stopPolling(); await loadWhNames(); await refreshRole();
+  stopPolling(); await loadWhNames(); await refreshRole(); if (mgr) await loadOrgTree();
   pollId = setInterval(refreshRole, 15000);
 }
 function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
 async function refreshRole(){
   if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
   else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
-  else if (MANAGER_ROLES.includes(state.role)) { 
-    await loadOffOrders(); await loadMonth(); await loadTeam(); 
-    if (["admin", "office"].includes(state.role)) await loadStock(); 
-    await loadOrgTree(); // تحديث الهيكل الإداري
-  }
+  else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); await loadTeam(); if (["admin", "office"].includes(state.role)) await loadStock(); }
 }
 
 // ===== 7) خريطة المندوبين (للمدير والمشرف) =====
@@ -915,7 +910,8 @@ async function loadTeamStats(){
     const n = document.createElement("b"); n.textContent = t.full_name;
     const st = document.createElement("span"); st.className = "st " + (live ? "s-delivered" : t.on_shift ? "s-new" : "s-cancelled");
     st.textContent = live ? "متصل" : t.on_shift ? "منقطع" : "خارج الدوام"; head.append(n, st); c.append(head);
-    if (t.provinces) { const p = document.createElement("div"); p.className = "mu"; p.textContent = t.provinces; c.append(p); }
+    const par = t.supervisor_id && state.names[t.supervisor_id] ? " · يتبع: " + state.names[t.supervisor_id] : "";
+    if (t.provinces || par) { const p = document.createElement("div"); p.className = "mu"; p.textContent = (t.provinces || "") + par; c.append(p); }
     const chips = document.createElement("div"); chips.className = "chips";
     ["زيارات اليوم: " + t.visits_today, "طلبيات اليوم: " + t.orders_today, "طلبيات الشهر: " + m.orders, "مبيعات الشهر: " + fmtMoney(m.sales)]
       .forEach((x) => { const ch = document.createElement("span"); ch.className = "chip"; ch.textContent = x; chips.append(ch); });
@@ -946,7 +942,7 @@ async function loadRepDetail(){
   const id = state.repId; if (!id) return;
   const t = state.team.find((x) => x.rep_id === id), R = monthRange(state.rmonth);
   $("repName").textContent = t ? t.full_name : "";
-  $("repStatus").textContent = t ? (t.provinces || "") : "";
+  $("repStatus").textContent = t ? (t.provinces || "") + (t.supervisor_id && state.names[t.supervisor_id] ? " · يتبع: " + state.names[t.supervisor_id] : "") : "";
   $("rmLabel").textContent = monthLabel(state.rmonth); $("repMsg").textContent = "";
   const since14 = new Date(Date.now() - 14 * 86400000).toISOString();
   const [o, v, s2, rp, rt, cu, v14] = await Promise.all([
@@ -1040,63 +1036,64 @@ function renderRepContent(){
   }
 }
 
-// ===== 10) الهيكل الإداري (إدارة وتعيين المسؤولين) =====
-async function loadOrgTree() {
-  if (!["admin", "supervisor", "team_leader"].includes(state.role)) return;
+// ===== 10) الهيكل الإداري: يراه كل مسؤول، والمدير وحده يعيّن المسؤول المباشر =====
+const ROLE_ORDER = { supervisor: 0, team_leader: 1, rep: 2 };
+const PARENT_ROLES = { rep: ["team_leader", "supervisor", "admin"], team_leader: ["supervisor", "admin"], supervisor: ["admin"] };
+const orgMsg = (t, ok) => { $("orgMsg").className = ok ? "on" : "err"; $("orgMsg").textContent = t || ""; };
+
+async function loadOrgTree(){
+  const r = await db.from("profiles").select("id, full_name, role, supervisor_id, is_active").in("role", ["admin", "supervisor", "team_leader", "rep"]);
   const box = $("orgTree");
-  box.textContent = "جارٍ التحميل...";
-  $("orgMsg").textContent = "";
-
-  const { data: users, error } = await db.from("profiles").select("id, full_name, role, supervisor_id").order("role").order("full_name");
-  if (error) { $("orgMsg").textContent = "خطأ: " + error.message; box.textContent = ""; return; }
-
-  let eligibleUsers = [];
-  if (state.role === "admin") {
-    eligibleUsers = users.filter(u => u.role !== "admin" && u.id !== state.user.id);
-  } else if (state.role === "supervisor") {
-    eligibleUsers = users.filter(u => (u.role === "team_leader" || u.role === "rep") && u.supervisor_id === state.user.id);
-  } else if (state.role === "team_leader") {
-    eligibleUsers = users.filter(u => u.role === "rep" && u.supervisor_id === state.user.id);
-  }
-
+  if (r.error) { box.textContent = "خطأ: " + r.error.message; return; }
+  const all = r.data.filter((x) => x.is_active), byId = Object.fromEntries(all.map((x) => [x.id, x]));
+  const P = all.filter((x) => x.role !== "admin"), ids = new Set(P.map((x) => x.id)), kids = {};
+  P.forEach((x) => { const k = ids.has(x.supervisor_id) ? x.supervisor_id : "root"; (kids[k] = kids[k] || []).push(x); });
+  const reps = (id) => (kids[id] || []).reduce((a, c) => a + (c.role === "rep" ? 1 : reps(c.id)), 0);
+  const below = (id) => { const out = new Set(); const go = (i) => (kids[i] || []).forEach((c) => { out.add(c.id); go(c.id); }); go(id); return out; };
+  const canEdit = state.role === "admin";
   box.textContent = "";
-  if (!eligibleUsers.length) {
-    box.innerHTML = "<div class='mu'>لا يوجد أعضاء في فريقك للتحكم بهم حالياً.</div>";
-    return;
-  }
 
-  eligibleUsers.forEach(u => {
-    const row = document.createElement("div"); row.className = "row"; row.style.flexWrap = "wrap"; row.style.alignItems = "center";
-    const name = document.createElement("span"); name.style.flexBasis = "100%"; name.style.marginBottom = "4px";
-    name.innerHTML = `<b>${u.full_name}</b> <span class="tag">${ROLES[u.role]}</span>`;
-    
-    const sel = document.createElement("select"); sel.style.margin = "0"; sel.style.width = "60%";
-    let possibleSup = (state.role === "admin") 
-      ? users.filter(p => ["admin", "supervisor", "team_leader"].includes(p.role) && p.id !== u.id)
-      : users.filter(p => p.id === state.user.id);
-    
-    sel.innerHTML = `<option value="">-- بدون مسؤول --</option>`;
-    possibleSup.forEach(s => {
-      const o = document.createElement("option"); o.value = s.id;
-      o.textContent = s.full_name + " (" + ROLES[s.role] + ")";
-      if (u.supervisor_id === s.id) o.selected = true;
-      sel.append(o);
-    });
+  const walk = (id, depth) => (kids[id] || [])
+    .sort((a, b) => (ROLE_ORDER[a.role] - ROLE_ORDER[b.role]) || a.full_name.localeCompare(b.full_name))
+    .forEach((x) => {
+      const row = document.createElement("div"); row.className = "row"; row.style.paddingRight = (depth * 18) + "px"; row.style.flexWrap = "wrap";
+      const a = document.createElement("span"); a.textContent = (depth ? "└ " : "") + x.full_name;
+      const b = document.createElement("span"); b.className = "mu";
+      b.textContent = (ROLES[x.role] || x.role) + (x.role !== "rep" ? " · " + reps(x.id) + " مندوب" : "");
+      row.append(a, b);
 
-    const btn = document.createElement("button"); btn.className = "sm"; btn.style.width = "35%"; btn.textContent = "حفظ";
-    btn.onclick = async () => {
-      btn.disabled = true;
-      const newSup = sel.value || null;
-      const { error: updErr } = await db.from("profiles").update({ supervisor_id: newSup }).eq("id", u.id);
-      btn.disabled = false;
-      if (updErr) { $("orgMsg").textContent = "تعذر الحفظ: " + updErr.message; }
-      else {
-        $("orgMsg").className = "on"; $("orgMsg").textContent = "تم تحديث المسؤول لـ " + u.full_name + " ✓";
-        setTimeout(() => $("orgMsg").textContent = "", 3000);
+      if (canEdit) {   // المدير فقط: اختيار المسؤول المباشر وحفظه
+        const banned = below(x.id);
+        const opts = all.filter((c) => PARENT_ROLES[x.role].includes(c.role) && c.id !== x.id && !banned.has(c.id));
+        const line = document.createElement("div"); line.style.cssText = "display:flex;gap:8px;flex-basis:100%;margin-top:4px";
+        const sel = document.createElement("select"); sel.style.cssText = "margin:0;flex:1";
+        const none = document.createElement("option"); none.value = ""; none.textContent = "— بدون مسؤول —"; sel.append(none);
+        opts.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = c.full_name + " (" + (ROLES[c.role] || c.role) + ")"; sel.append(o); });
+        sel.value = x.supervisor_id && byId[x.supervisor_id] ? x.supervisor_id : "";
+        const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "حفظ";
+        btn.onclick = async () => {
+          btn.disabled = true; orgMsg("");
+          const u = await db.from("profiles").update({ supervisor_id: sel.value || null }).eq("id", x.id).select("id");
+          btn.disabled = false;
+          if (u.error) {
+            const m = u.error.message || "";
+            orgMsg(m.includes("must be a supervisor of the same office")
+              ? "قاعدة البيانات تعمل بالقواعد القديمة. شغّل ملف الهيكل الإداري (الجزء A ثم B) أولاً."
+              : m.includes("invalid reporting line")
+              ? "هذا التعيين غير مسموح: المندوب يتبع قائد فريق أو مشرفاً أو المدير، وقائد الفريق يتبع مشرفاً أو المدير، والمشرف يتبع المدير."
+              : "تعذر الحفظ: " + m);
+            return;
+          }
+          if (!u.data || !u.data.length) { orgMsg("لم يُحفظ التغيير (لا تملك الصلاحية)."); return; }
+          orgMsg("تم تحديث مسؤول " + x.full_name + " ✓", true);
+          await loadOrgTree(); await loadTeam();
+        };
+        line.append(sel, btn); row.append(line);
       }
-    };
-    row.append(name, sel, btn); box.append(row);
-  });
+      box.append(row); walk(x.id, depth + 1);
+    });
+  walk("root", 0);
+  if (!box.children.length) box.textContent = "لا يوجد هيكل بعد.";
 }
 
 // ===== 5) عند فتح الصفحة: إن كانت الجلسة محفوظة ندخل مباشرة =====
