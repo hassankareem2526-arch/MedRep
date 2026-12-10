@@ -64,7 +64,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.21</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.22</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -80,7 +80,7 @@
       <div id="orgName" class="mu"></div>
     </div>
 
-    <!-- شاشة المهام الجديدة -->
+    <!-- شاشة المهام -->
     <div id="taskBox" class="card hide">
       <h3>📋 المهام</h3>
       <div id="taskForm" class="hide" style="margin-bottom:15px; padding-bottom:15px; border-bottom:1px solid var(--bd)">
@@ -205,7 +205,7 @@
       <div id="reportMsg" class="mu"></div>
     </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.21</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.22</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -631,15 +631,27 @@ async function loadTasks(){
 
   if (isMgr) {
     $("taskForm").classList.remove("hide");
-    const reps = await db.from("profiles").select("id, full_name").eq("role", "rep").eq("is_active", true);
+    // جلب الأشخاص المسموح بإرسال مهام لهم (قاعدة البيانات تفلترهم تلقائياً بحسب رتبتك)
+    const users = await db.from("profiles").select("id, full_name, role").in("role", ["supervisor", "team_leader", "rep"]).eq("is_active", true).neq("id", state.user.id).order("role");
     const sel = $("taskRep"); sel.textContent = "";
-    if (reps.data) reps.data.forEach(r => { const o = document.createElement("option"); o.value = r.id; o.textContent = r.full_name; sel.append(o); });
+    if (users.data && users.data.length > 0) {
+      users.data.forEach(u => {
+        const o = document.createElement("option"); 
+        o.value = u.id; 
+        o.textContent = `${u.full_name} (${ROLES[u.role] || u.role})`; 
+        sel.append(o);
+      });
+    } else {
+      const o = document.createElement("option"); o.textContent = "لا يوجد موظفون تحت إمرتك"; o.value = ""; sel.append(o);
+    }
   } else {
     $("taskForm").classList.add("hide");
   }
 
   const q = db.from("tasks").select("id, title, description, status, created_at, assigned_to, assigned_by, profiles!tasks_assigned_to_fkey(full_name)").order("created_at", { ascending: false });
+  // قاعدة البيانات تفلتر المهام تلقائياً، لكن نضع هذا الاحتياط للمندوب لزيادة السرعة
   if (!isMgr) q.eq("assigned_to", state.user.id);
+  
   const r = await q;
   if (r.error) { box.textContent = "خطأ في المهام: " + r.error.message; return; }
 
@@ -655,7 +667,7 @@ async function loadTasks(){
     head.append(title, st); c.append(head);
     
     const info = document.createElement("div"); info.className = "mu";
-    if (isMgr) info.textContent = "للمندوب: " + (t.profiles ? t.profiles.full_name : "—") + " · " + fmtDT(t.created_at);
+    if (isMgr) info.textContent = "للموظف: " + (t.profiles ? t.profiles.full_name : "—") + " · " + fmtDT(t.created_at);
     else info.textContent = "أُسندت في: " + fmtDT(t.created_at);
     c.append(info);
     
@@ -675,7 +687,7 @@ async function loadTasks(){
 
 $("addTaskBtn").onclick = async () => {
   const repId = $("taskRep").value, title = $("taskTitle").value.trim(), desc = $("taskDesc").value.trim();
-  if (!repId || !title) { $("taskMsg").textContent = "اختر المندوب واكتب عنوان المهمة."; return; }
+  if (!repId || !title) { $("taskMsg").textContent = "اختر الموظف واكتب عنوان المهمة."; return; }
   $("addTaskBtn").disabled = true; $("taskMsg").textContent = "جارٍ الحفظ…";
   
   const r = await db.from("tasks").insert({ assigned_to: repId, assigned_by: state.user.id, title, description: desc || null });
