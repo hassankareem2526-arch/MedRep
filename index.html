@@ -59,7 +59,6 @@
   .badge.hide{display:none}
   .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
   .task-done{opacity:0.6}
-  /* Portfolio Styles */
   .progress-bar { height: 6px; background: #e2e8f0; border-radius: 3px; overflow: hidden; margin-top: 4px; }
   .progress-fill { height: 100%; background: var(--pr); width: 0%; }
 </style>
@@ -67,7 +66,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.25</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.26</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -96,10 +95,10 @@
       <div id="taskList"></div>
     </div>
 
-    <!-- شاشة خطة العملاء (Portfolio) -->
+    <!-- شاشة الخطة (Portfolio) -->
     <div id="portfolioBox" class="card hide">
-      <h3>🎯 خطة عملائي (CRM)</h3>
-      <div class="mu" style="margin-bottom:10px">اختر عملاءك الأهم. (المتبقي: <span id="docLeft">6</span> أطباء، <span id="pharmLeft">15</span> صيدلية)</div>
+      <h3>🎯 خطة الزيارات</h3>
+      <div class="mu" style="margin-bottom:10px">عملاء زيارتك الدورية. المتبقي: <span id="docLeft">6</span> أطباء، <span id="pharmLeft">15</span> صيدلية.</div>
       <div id="portfolioList"></div>
       <div id="addPortForm" class="hide" style="margin-top:15px; padding-top:15px; border-top:1px solid var(--bd)">
         <select id="portCustSelect"></select>
@@ -113,6 +112,18 @@
         <div id="portMsg" class="err"></div>
       </div>
       <button id="addPortCustBtn" class="ghost">+ إضافة عميل للخطة</button>
+    </div>
+
+    <!-- إعدادات الحدود (للمدير والمشرف) -->
+    <div id="limitsBox" class="card hide">
+      <h3>⚙️ حدود خطة الزيارات</h3>
+      <div class="mu" style="margin-bottom:10px">تحديد الحد الأقصى للأطباء والصيدليات لكل مندوب في المكتب.</div>
+      <div class="r3">
+        <input id="setDocLimit" type="number" min="1" placeholder="حد الأطباء">
+        <input id="setPharmLimit" type="number" min="1" placeholder="حد الصيدليات">
+      </div>
+      <button id="saveLimitsBtn" class="sm">حفظ الحدود</button>
+      <div id="limitsMsg" class="err"></div>
     </div>
 
     <!-- بطاقة الدوام -->
@@ -213,7 +224,7 @@
       <div id="reportMsg" class="mu"></div>
     </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.25</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.26</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -233,7 +244,7 @@ const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", 
 const PING_EVERY_MS = 20000;
 
 const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
-                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[] };
+                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15} };
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
 const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
@@ -257,10 +268,18 @@ function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList
 async function showApp(){
   $("loginBox").classList.add("hide"); $("appBox").classList.remove("hide"); $("appErr").textContent = "";
   const { data: { user } } = await db.auth.getUser(); state.user = user;
-  const me = await db.from("profiles").select("full_name, role, location_id, organizations(name)").eq("id", user.id).single();
+  const me = await db.from("profiles").select("full_name, role, location_id, org_id, organizations(name)").eq("id", user.id).single();
   if (me.error && me.error.code === "PGRST116") { await db.auth.signOut(); showLogin(); $("loginErr").textContent = "الحساب غير مفعّل."; return; }
   if (me.error) { $("appErr").textContent = "خطأ: " + me.error.message; return; }
   state.role = me.data.role; state.myLoc = me.data.location_id;
+  
+  // جلب حدود الخطة
+  const orgInfo = await db.from("organizations").select("doctor_limit, pharmacy_limit").eq("id", me.data.org_id).single();
+  if (orgInfo.data) {
+    state.limits.doc = orgInfo.data.doctor_limit || 6;
+    state.limits.pharm = orgInfo.data.pharmacy_limit || 15;
+  }
+
   $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
   $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
   if (state.role === "rep") { $("repBox").classList.remove("hide"); $("reportBox").classList.remove("hide"); await loadOpenShift(); await loadReport(); }
@@ -391,8 +410,22 @@ $("reportBtn").onclick = async () => {
   await loadReport(); $("reportMsg").textContent = "تم الإرسال ✓";
 };
 
-// ===== Portfolio (CRM) =====
+// ===== Portfolio (CRM) & Limits =====
+$("saveLimitsBtn").onclick = async () => {
+  const doc = parseInt($("setDocLimit").value, 10);
+  const pharm = parseInt($("setPharmLimit").value, 10);
+  if (!doc || !pharm || doc < 1 || pharm < 1) { $("limitsMsg").className = "err"; $("limitsMsg").textContent = "أدخل أرقاماً صحيحة أكبر من صفر."; return; }
+  $("saveLimitsBtn").disabled = true; $("limitsMsg").className = "mu"; $("limitsMsg").textContent = "جارٍ الحفظ…";
+  const r = await db.rpc("set_portfolio_limits", { p_doc: doc, p_pharm: pharm });
+  $("saveLimitsBtn").disabled = false;
+  if (r.error) { $("limitsMsg").className = "err"; $("limitsMsg").textContent = "خطأ: " + r.error.message; return; }
+  $("limitsMsg").className = "on"; $("limitsMsg").textContent = "تم حفظ الحدود ✓";
+  state.limits = { doc, pharm };
+  if (state.role === "rep") loadPortfolio();
+};
+
 async function loadPortfolio() {
+  if (state.role !== "rep") return;
   const repId = state.user.id;
   const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
   const end = new Date(start); end.setMonth(end.getMonth() + 1);
@@ -403,7 +436,6 @@ async function loadPortfolio() {
   ]);
   
   if (port.error) { $("portfolioList").textContent = "خطأ: " + port.error.message; return; }
-  
   const visitsMap = {};
   if (vis.data) vis.data.forEach(v => { visitsMap[v.customer_id] = (visitsMap[v.customer_id] || 0) + 1; });
   
@@ -414,10 +446,8 @@ async function loadPortfolio() {
 function renderPortfolio() {
   const box = $("portfolioList"); box.textContent = "";
   let docs = 0, pharms = 0;
-  
-  if (!state.portfolio.length) {
-    box.textContent = "لم تقم بإضافة أي عميل لخطتك بعد.";
-  } else {
+  if (!state.portfolio.length) { box.textContent = "لم تقم بإضافة أي عميل لخطتك بعد."; } 
+  else {
     state.portfolio.forEach(p => {
       const isDoc = p.customers.kind !== 'pharmacy';
       if (isDoc) docs++; else pharms++;
@@ -435,8 +465,7 @@ function renderPortfolio() {
       const bar = document.createElement("div"); bar.className = "progress-bar";
       const fill = document.createElement("div"); fill.className = "progress-fill";
       const pct = Math.min(100, (p.visits_made / p.target_visits) * 100);
-      fill.style.width = pct + "%";
-      if (p.visits_made >= p.target_visits) fill.style.background = "var(--ok)";
+      fill.style.width = pct + "%"; if (p.visits_made >= p.target_visits) fill.style.background = "var(--ok)";
       bar.append(fill); c.append(bar);
       
       const delBtn = document.createElement("button"); delBtn.className = "sm danger"; delBtn.style.marginTop = "8px"; delBtn.textContent = "إزالة من الخطة";
@@ -445,41 +474,38 @@ function renderPortfolio() {
         await db.from("rep_customers").delete().eq("rep_id", state.user.id).eq("customer_id", p.customer_id);
         loadPortfolio();
       };
-      c.append(delBtn);
-      box.append(c);
+      c.append(delBtn); box.append(c);
     });
   }
   
-  $("docLeft").textContent = 6 - docs;
-  $("pharmLeft").textContent = 15 - pharms;
+  $("docLeft").textContent = Math.max(0, state.limits.doc - docs);
+  $("pharmLeft").textContent = Math.max(0, state.limits.pharm - pharms);
   
   const sel = $("portCustSelect"); sel.textContent = "";
   const inPort = new Set(state.portfolio.map(p => p.customer_id));
   state.customers.filter(c => !inPort.has(c.id)).forEach(c => {
     const o = document.createElement("option"); o.value = c.id; o.textContent = c.name + ` (${KINDS[c.kind]})`; sel.append(o);
   });
-  $("savePortBtn").disabled = (docs >= 6 && pharms >= 15);
+  $("savePortBtn").disabled = (docs >= state.limits.doc && pharms >= state.limits.pharm);
 }
 
 $("addPortCustBtn").onclick = () => $("addPortForm").classList.remove("hide");
 $("cancelPortBtn").onclick = () => $("addPortForm").classList.add("hide");
-
 $("savePortBtn").onclick = async () => {
   const cid = $("portCustSelect").value, cat = $("portCategory").value;
   if (!cid) return;
   const cust = state.customers.find(c => c.id === cid);
   const isDoc = cust.kind !== 'pharmacy';
   const inPort = state.portfolio.filter(p => p.customers.kind !== 'pharmacy').length;
-  if (isDoc && inPort >= 6) { $("portMsg").textContent = "وصلت للحد الأقصى للأطباء (6)."; return; }
-  if (!isDoc && (state.portfolio.length - inPort) >= 15) { $("portMsg").textContent = "وصلت للحد الأقصى للصيدليات (15)."; return; }
+  if (isDoc && inPort >= state.limits.doc) { $("portMsg").textContent = "وصلت للحد الأقصى للأطباء (" + state.limits.doc + ")."; return; }
+  if (!isDoc && (state.portfolio.length - inPort) >= state.limits.pharm) { $("portMsg").textContent = "وصلت للحد الأقصى للصيدليات (" + state.limits.pharm + ")."; return; }
   
   let target = 2; if (cat === 'A') target = 4; if (cat === 'C') target = 1;
-  const orgId = state.user.user_metadata?.org_id || (await db.from('profiles').select('org_id').eq('id', state.user.id).single()).data.org_id;
+  const orgId = (await db.from('profiles').select('org_id').eq('id', state.user.id).single()).data.org_id;
   
   $("savePortBtn").disabled = true; $("portMsg").textContent = "جارٍ الإضافة…";
   const r = await db.from("rep_customers").insert({ org_id: orgId, rep_id: state.user.id, customer_id: cid, category: cat, target_visits: target });
   $("savePortBtn").disabled = false;
-  
   if (r.error) { $("portMsg").textContent = "خطأ: " + r.error.message; return; }
   $("portMsg").textContent = ""; $("addPortForm").classList.add("hide");
   loadPortfolio();
@@ -751,6 +777,7 @@ $("addTaskBtn").onclick = async () => {
 async function setupRole(){
   const R = state.role, mgr = MANAGER_ROLES.includes(R);
   show("rcForm", ["warehouse", "admin"].includes(R));
+  show("limitsBox", ["admin", "office", "supervisor"].includes(R));
   if (mgr) initMap();
   buildTabs(); if (R === "rep") await loadOrderForm();
   stopPolling(); await loadWhNames(); await refreshRole(); if (mgr) await loadOrgTree();
@@ -962,7 +989,7 @@ async function loadOrgTree(){
 // ===== UI & Tabs =====
 const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>' };
 const svgIcon = (n) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
-const ALL_BOXES = ["taskBox", "portfolioBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "alertBox", "acctBox", "repView"];
+const ALL_BOXES = ["taskBox", "portfolioBox", "limitsBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "alertBox", "acctBox", "repView"];
 $("acctBox").append($("logoutBtn"), $("appErr"));
 
 function tabsFor(R){
@@ -971,7 +998,7 @@ function tabsFor(R){
   if (R === "warehouse") return [{ id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["whBox"] }, { id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] }, alerts, { id: "me", label: "حسابي", icon: "user", boxes: ["acctBox"] }];
   const tabs = [{ id: "team", label: "الفريق", icon: "users", boxes: ["teamBox"] }, tasks, { id: "map", label: "الخريطة", icon: "pin", boxes: ["mapBox"] }, { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["offBox", "monthBox"] }];
   if (["admin", "office"].includes(R)) tabs.push({ id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] });
-  tabs.push(alerts, { id: "more", label: "المزيد", icon: "menu", boxes: ["orgBox", "custBox", "acctBox"] }); return tabs;
+  tabs.push(alerts, { id: "more", label: "المزيد", icon: "menu", boxes: ["orgBox", "limitsBox", "custBox", "acctBox"] }); return tabs;
 }
 
 function buildTabs(){
