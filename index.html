@@ -66,7 +66,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.26</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.27</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -224,7 +224,7 @@
       <div id="reportMsg" class="mu"></div>
     </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.26</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.27</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -244,7 +244,7 @@ const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", 
 const PING_EVERY_MS = 20000;
 
 const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
-                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15} };
+                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15}, myTerr: new Set(), custTerr: {} };
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
 const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
@@ -278,6 +278,8 @@ async function showApp(){
   if (orgInfo.data) {
     state.limits.doc = orgInfo.data.doctor_limit || 6;
     state.limits.pharm = orgInfo.data.pharmacy_limit || 15;
+    $("setDocLimit").value = state.limits.doc;
+    $("setPharmLimit").value = state.limits.pharm;
   }
 
   $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
@@ -288,7 +290,7 @@ async function showApp(){
 }
 
 async function loadCustomers(){
-  const cs = await db.from("customers").select("id, name, kind, territories(name, provinces(name))").order("name");
+  const cs = await db.from("customers").select("id, name, kind, territory_id, territories(name, provinces(name))").order("name");
   if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
   state.customers = cs.data; fillOrderCustomers(); renderCustomers();
 }
@@ -309,7 +311,24 @@ function renderCustomers(){
 }
 
 function setMsg(t){ $("shiftMsg").textContent = t || ""; }
-function getPos(){ return new Promise((resolve, reject) => { if (!navigator.geolocation) return reject(new Error("لا يدعم الموقع")); navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, timeout:15000, maximumAge:0 }); }); }
+// دالة الموقع المطورة (مع Fallback للشبكة)
+function getPos(){ 
+  return new Promise((resolve, reject) => { 
+    if (!navigator.geolocation) return reject(new Error("المتصفح لا يدعم تحديد الموقع")); 
+    navigator.geolocation.getCurrentPosition(
+      resolve, 
+      (err) => {
+        navigator.geolocation.getCurrentPosition(
+          resolve,
+          (err2) => reject(new Error("تعذر تحديد الموقع. تأكد من فتح الـ GPS والسماح للمتصفح.")),
+          { enableHighAccuracy:false, timeout:10000, maximumAge:60000 }
+        );
+      }, 
+      { enableHighAccuracy:true, timeout:10000, maximumAge:10000 }
+    ); 
+  }); 
+}
+
 async function loadOpenShift(){ const r = await db.from("shifts").select("id, started_at").eq("rep_id", state.user.id).is("ended_at", null).maybeSingle(); if (r.error) { setMsg("خطأ: " + r.error.message); return; } state.shift = r.data; if (state.shift) startTracking(); renderShift(); }
 $("startBtn").onclick = async () => {
   setMsg("جارٍ تحديد موقعك…"); let pos;
@@ -430,9 +449,10 @@ async function loadPortfolio() {
   const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
   const end = new Date(start); end.setMonth(end.getMonth() + 1);
   
+  // تعديل: احتساب الزيارات المكتملة فقط (التي لها check_out)
   const [port, vis] = await Promise.all([
     db.from('rep_customers').select('customer_id, category, target_visits, customers(name, kind)').eq('rep_id', repId),
-    db.from('visits').select('customer_id').eq('rep_id', repId).gte('check_in', start.toISOString()).lt('check_in', end.toISOString())
+    db.from('visits').select('customer_id').eq('rep_id', repId).not('check_out', 'is', null).gte('check_in', start.toISOString()).lt('check_in', end.toISOString())
   ]);
   
   if (port.error) { $("portfolioList").textContent = "خطأ: " + port.error.message; return; }
@@ -459,7 +479,7 @@ function renderPortfolio() {
       head.append(title, tag); c.append(head);
       
       const progressText = document.createElement("div"); progressText.className = "mu"; progressText.style.marginTop = "6px";
-      progressText.textContent = `الزيارات: ${p.visits_made} من أصل ${p.target_visits} (الهدف الشهري)`;
+      progressText.textContent = `الزيارات المكتملة: ${p.visits_made} من أصل ${p.target_visits}`;
       c.append(progressText);
       
       const bar = document.createElement("div"); bar.className = "progress-bar";
@@ -702,7 +722,7 @@ async function loadMonth(){
 }
 
 // ===== Tasks =====
-const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", done: "مكتملة", cancelled: "ملغاة" };
+const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", completed: "مكتملة", cancelled: "ملغاة" };
 async function loadTasks(){
   const box = $("taskList"); box.textContent = "جارٍ التحميل...";
   const isMgr = MANAGER_ROLES.includes(state.role);
@@ -737,7 +757,7 @@ async function loadTasks(){
     const head = document.createElement("div"); head.className = "row";
     const title = document.createElement("b"); title.textContent = t.title;
     const st = document.createElement("span"); st.className = "st " + (isDone ? "s-delivered" : isProgress ? "s-preparing" : "s-new");
-    st.textContent = isDone ? "مكتملة" : isProgress ? "قيد التنفيذ" : "قيد الانتظار";
+    st.textContent = T_STATUS[t.status] || t.status;
     head.append(title, st); c.append(head);
     const info = document.createElement("div"); info.className = "mu";
     if (isMgr) info.textContent = "للموظف: " + (t.profiles ? t.profiles.full_name : "—") + " · " + fmtDT(t.created_at);
