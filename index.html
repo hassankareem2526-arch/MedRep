@@ -61,7 +61,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.29</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.30</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -75,6 +75,15 @@
     <div class="card">
       <h3 id="who"></h3>
       <div id="orgName" class="mu"></div>
+    </div>
+
+    <div id="targetBox" class="card hide">
+      <h3>🎯 هدف الشهر</h3>
+      <div id="targetInfo"></div>
+      <div class="progress-bar" style="height:10px;margin-top:8px">
+        <div id="targetFill" class="progress-fill"></div>
+      </div>
+      <div id="targetPct" class="mu" style="text-align:center;margin-top:4px"></div>
     </div>
 
     <div id="taskBox" class="card hide">
@@ -125,6 +134,7 @@
         <button class="sm ghost" onclick="setAdminSec('customers')">العملاء</button>
         <button class="sm ghost" onclick="setAdminSec('areas')">المناطق</button>
         <button class="sm ghost" onclick="setAdminSec('whs')">المذاخر</button>
+        <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>
       </div>
       <div id="adminMsg" class="err"></div>
       <div id="adminPane"></div>
@@ -227,7 +237,7 @@
       <div id="reportMsg" class="mu"></div>
     </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.29</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.30</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -524,6 +534,26 @@ $("savePortBtn").onclick = async () => {
   loadPortfolio();
 };
 
+// ===== Sales Targets (جديد v0.30) =====
+async function loadTarget() {
+  if (state.role !== "rep") return;
+  const month = todayIQ().slice(0, 7) + "-01";
+  const [tgt, sales] = await Promise.all([
+    db.from("sales_targets").select("target_amount").eq("rep_id", state.user.id).eq("month", month).maybeSingle(),
+    db.from("orders").select("total").eq("rep_id", state.user.id).neq("status", "cancelled").gte("created_at", month + "T00:00:00+03:00")
+  ]);
+  const box = $("targetBox");
+  if (!tgt.data || !tgt.data.target_amount) { box.classList.add("hide"); return; }
+  box.classList.remove("hide");
+  const target = Number(tgt.data.target_amount);
+  const achieved = (sales.data || []).reduce((a, o) => a + Number(o.total || 0), 0);
+  const pct = Math.min(100, Math.round((achieved / target) * 100));
+  $("targetInfo").innerHTML = `<div class="row"><span>الهدف</span><b>${fmtMoney(target)}</b></div><div class="row"><span>المُنجز</span><b class="${achieved >= target ? 'on' : ''}">${fmtMoney(achieved)}</b></div>`;
+  $("targetFill").style.width = pct + "%";
+  $("targetFill").style.background = achieved >= target ? "var(--ok)" : "var(--pr)";
+  $("targetPct").textContent = `التقدم: ${pct}%`;
+}
+
 // ===== Orders =====
 const STATUS = { new:"جديدة", preparing:"قيد التجهيز", released:"تم التخريج", delivered:"مسلّمة", cancelled:"ملغاة" };
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); }));
@@ -643,7 +673,7 @@ $("ordSend").onclick = async () => {
   $("ordSend").disabled = false;
   if (r.error) { setOMsg("خطأ: " + r.error.message); return; }
   state.cart = []; state.clientId = null; state.cartWh = null; $("ordNotes").value = ""; renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية ✓";
-  await refreshAvail(); await loadMyOrders();
+  await refreshAvail(); await loadMyOrders(); await loadTarget();
 };
 async function loadMyOrders(){
   const r = await db.from("orders").select(ORDER_SEL).eq("rep_id", state.user.id).order("created_at", { ascending:false }).limit(15);
@@ -712,12 +742,33 @@ async function loadMonth(){
   t.append(a, b); box.append(t);
 }
   
+// ===== Sales Targets (الأهداف المالية) =====
+async function loadTarget() {
+  if (state.role !== "rep") return;
+  const month = todayIQ().slice(0, 7) + "-01";
+  const [tgt, sales] = await Promise.all([
+    db.from("sales_targets").select("target_amount").eq("rep_id", state.user.id).eq("month", month).maybeSingle(),
+    db.from("orders").select("total").eq("rep_id", state.user.id).neq("status", "cancelled").gte("created_at", month + "T00:00:00+03:00")
+  ]);
+  const box = $("targetBox");
+  if (tgt.error) { state.targetHasData = false; box.classList.add("hide"); return; }
+  if (!tgt.data || !tgt.data.target_amount) { state.targetHasData = false; box.classList.add("hide"); return; }
+  state.targetHasData = true;
+  box.classList.remove("hide");
+  const target = Number(tgt.data.target_amount);
+  const achieved = (sales.data || []).reduce((a, o) => a + Number(o.total || 0), 0);
+  const pct = Math.min(100, Math.round((achieved / target) * 100));
+  $("targetInfo").innerHTML = `<div class="row"><span>الهدف</span><b>${fmtMoney(target)}</b></div><div class="row"><span>المُنجز</span><b class="${achieved >= target ? 'on' : ''}">${fmtMoney(achieved)}</b></div>`;
+  $("targetFill").style.width = pct + "%";
+  $("targetFill").style.background = achieved >= target ? "var(--ok)" : "var(--pr)";
+  $("targetPct").textContent = `التقدم: ${pct}%`;
+}
+
 // ===== Tasks =====
 const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", completed: "مكتملة", cancelled: "ملغاة" };
 async function loadTasks(){
   const box = $("taskList"); box.textContent = "جارٍ التحميل...";
   const isMgr = MANAGER_ROLES.includes(state.role);
-
   if (isMgr) {
     $("taskForm").classList.remove("hide");
     let q = db.from("profiles").select("id, full_name, role").eq("is_active", true).neq("id", state.user.id).order("full_name");
@@ -728,18 +779,14 @@ async function loadTasks(){
     const sel = $("taskRep"); sel.textContent = "";
     if (users.data && users.data.length > 0) {
       users.data.forEach(u => { const o = document.createElement("option"); o.value = u.id; o.textContent = `${u.full_name} (${ROLES[u.role] || u.role})`; sel.append(o); });
-    } else {
-      const o = document.createElement("option"); o.textContent = "لا يوجد موظفون تحت إمرتك"; o.value = ""; sel.append(o);
-    }
+    } else { const o = document.createElement("option"); o.textContent = "لا يوجد موظفون تحت إمرتك"; o.value = ""; sel.append(o); }
   } else { $("taskForm").classList.add("hide"); }
-
   const q = db.from("tasks").select("id, title, description, status, created_at, assigned_to, assigned_by, completion_notes, profiles!tasks_assigned_to_fkey(full_name)").order("created_at", { ascending: false });
   if (!isMgr) q.eq("assigned_to", state.user.id);
   const r = await q;
   if (r.error) { box.textContent = "خطأ في المهام: " + r.error.message; return; }
   box.textContent = "";
   if (!r.data.length) { box.textContent = "لا توجد مهام حالياً."; return; }
-
   r.data.forEach(t => {
     const isDone = t.status === 'completed', isProgress = t.status === 'in_progress';
     const c = document.createElement("div"); c.className = "oc" + (isDone ? " task-done" : "");
@@ -755,15 +802,10 @@ async function loadTasks(){
     if (t.description) { const d = document.createElement("div"); d.className = "oi"; d.textContent = t.description; c.append(d); }
     if (t.completion_notes) { const n = document.createElement("div"); n.className = "oi"; n.style.color = "var(--pr)"; n.textContent = "ملاحظة الإنجاز: " + t.completion_notes; c.append(n); }
     if (!isMgr) {
-      if (t.status === 'pending') {
-        const btn = actionBtn("▶ بدء المهمة", "", async () => { btn.disabled = true; await db.from("tasks").update({ status: "in_progress" }).eq("id", t.id); loadTasks(); });
-        c.append(btn);
-      } else if (t.status === 'in_progress') {
+      if (t.status === 'pending') { const btn = actionBtn("▶ بدء المهمة", "", async () => { btn.disabled = true; await db.from("tasks").update({ status: "in_progress" }).eq("id", t.id); loadTasks(); }); c.append(btn); }
+      else if (t.status === 'in_progress') {
         const noteInp = document.createElement("input"); noteInp.placeholder = "اكتب ملاحظة الإنجاز (اختياري)…"; noteInp.id = `note-${t.id}`;
-        const btn = actionBtn("✓ إنهاء المهمة", "", async () => {
-          btn.disabled = true; const notes = $(`note-${t.id}`).value.trim() || null;
-          await db.from("tasks").update({ status: "completed", completion_notes: notes }).eq("id", t.id); loadTasks();
-        });
+        const btn = actionBtn("✓ إنهاء المهمة", "", async () => { btn.disabled = true; const notes = $(`note-${t.id}`).value.trim() || null; await db.from("tasks").update({ status: "completed", completion_notes: notes }).eq("id", t.id); loadTasks(); });
         c.append(noteInp, btn);
       }
     }
@@ -792,7 +834,7 @@ async function setupRole(){
   pollId = setInterval(refreshRole, 15000);
 }
 function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
-async function refreshRole(){ await refreshRole0(); await loadAlerts(); await loadTasks(); if(state.role==='rep') await loadPortfolio(); }
+async function refreshRole(){ await refreshRole0(); await loadAlerts(); await loadTasks(); if(state.role==='rep') { await loadPortfolio(); await loadTarget(); } }
 async function refreshRole0(){
   if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
   else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
@@ -994,7 +1036,7 @@ async function loadOrgTree(){
   walk("root", 0); if (!box.children.length) box.textContent = "لا يوجد هيكل بعد.";
 }
 
-// ===== Admin Data Management (إدارة البيانات) =====
+// ===== Admin Data Management =====
 const AD = { sec: "products", d: {}, edit: null, orgId: null, q: "", kind: "all" };
 const AKIND = { doctor: "طبيب", pharmacy: "صيدلية", clinic: "عيادة", hospital: "مستشفى" };
 function ael(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -1029,10 +1071,11 @@ async function loadAdminData(){
   AD.d = { products: r[0].data, customers: r[1].data, territories: r[2].data, provinces: r[3].data, warehouses: r[4].data, people: r[5].data, links: r[6].data };
   renderAdmin();
 }
-function setAdminSec(sec){ AD.sec = sec; AD.edit = null; aMsg(""); 
-  document.querySelectorAll("#adminBox .chips button").forEach((b) => { b.classList.add("ghost"); });
-  const idx = { products: 0, customers: 1, areas: 2, whs: 3 }[sec];
+function setAdminSec(sec){
+  AD.sec = sec; AD.edit = null; aMsg("");
   const btns = document.querySelectorAll("#adminBox .chips button");
+  btns.forEach((b) => b.classList.add("ghost"));
+  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4 }[sec];
   if (btns[idx]) btns[idx].classList.remove("ghost");
   renderAdmin();
 }
@@ -1043,6 +1086,7 @@ function renderAdmin(){
   else if (AD.sec === "customers") renderAdminCustomers(pane);
   else if (AD.sec === "areas") renderAdminAreas(pane);
   else if (AD.sec === "whs") renderAdminWhs(pane);
+  else if (AD.sec === "targets") renderAdminTargets(pane);
 }
 function renderAdminProducts(pane){
   const isAdmin = state.role === "admin";
@@ -1171,6 +1215,40 @@ function renderAdminWhs(pane){
     staff.append(c);
   });
 }
+function renderAdminTargets(pane){
+  const reps = (AD.d.people || []).filter((p) => p.role === "rep" && p.is_active);
+  if (!reps.length) { pane.textContent = "لا يوجد مندوبون."; return; }
+  const repSel = asel(reps.map((r) => [r.id, r.full_name]));
+  const monthInput = ael("input"); monthInput.type = "month"; monthInput.value = todayIQ().slice(0, 7);
+  const amtInput = ainp("المبلغ بالدينار", "number");
+  const msg = ael("div", "err");
+  const listBox = ael("div"); listBox.style.marginTop = "12px";
+  async function refreshList(){
+    listBox.textContent = "";
+    listBox.append(ael("h3", null, "الأهداف الحالية"));
+    const rs = await db.from("sales_targets").select("rep_id, month, target_amount").order("month", { ascending: false }).limit(50);
+    if (rs.error) { listBox.append(ael("div", "err", "خطأ: " + rs.error.message)); return; }
+    if (!(rs.data || []).length) { listBox.append(ael("div", "mu", "لا توجد أهداف بعد.")); return; }
+    rs.data.forEach((t) => {
+      const rr = reps.find((x) => x.id === t.rep_id); if (!rr) return;
+      const row = ael("div", "row");
+      row.append(ael("span", null, rr.full_name), ael("span", "mu", t.month.slice(0, 7) + " → " + fmtMoney(t.target_amount)));
+      listBox.append(row);
+    });
+  }
+  const saveBtn = actionBtn("حفظ الهدف", "sm", async () => {
+    if (!amtInput.value || Number(amtInput.value) < 0) { msg.textContent = "أدخل المبلغ."; return; }
+    saveBtn.disabled = true; msg.textContent = "جارٍ الحفظ…";
+    const r = await db.rpc("set_rep_target", { p_rep: repSel.value, p_month: monthInput.value + "-01", p_amount: Number(amtInput.value) });
+    saveBtn.disabled = false;
+    if (r.error) { msg.textContent = "خطأ: " + r.error.message; return; }
+    msg.textContent = "تم حفظ الهدف ✓"; msg.style.color = "var(--ok)";
+    amtInput.value = "";
+    await refreshList();
+  });
+  pane.append(ael("div", "mu", "تحديد هدف شهري لمندوب"), repSel, monthInput, amtInput, saveBtn, msg, listBox);
+  refreshList();
+}
 
 // ===== UI & Tabs =====
 const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>' };
@@ -1211,9 +1289,12 @@ function buildTabs(){
 function applyTab(){
   const tab = state.tabs.find((t) => t.id === state.tab) || state.tabs[0];
   ALL_BOXES.forEach((b) => show(b, state.repMode ? b === "repView" : tab.boxes.includes(b)));
+  const targetVisible = state.role === "rep" && !state.repMode && tab.id === "home" && !!state.targetHasData;
+  show("targetBox", targetVisible);
   document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("on", !state.repMode && b.dataset.id === tab.id));
   if (!state.repMode && tab.id === "alerts") markAlertsSeen();
   if (!state.repMode && tab.boxes.includes("adminBox")) loadAdminData();
+  if (state.role === "rep" && !state.repMode && tab.id === "home") loadTarget();
   if (map && tab.boxes.includes("mapBox") && !state.repMode) setTimeout(() => { map.invalidateSize(); if (!state.mapFitted) { fitAll(); state.mapFitted = true; } }, 120);
   window.scrollTo(0, 0);
 }
