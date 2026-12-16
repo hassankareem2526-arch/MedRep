@@ -262,7 +262,7 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digi
 const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
 const fmtDT = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day:"numeric", month:"numeric" }) + " " + fmtTime(iso);
 const show = (id, on) => $(id).classList.toggle("hide", !on);
-const fmtMoney = (n) => Number(n || 0).toLocaleString("ar-IQ") + " د.ع";
+const fmtMoney = (n) => Number(n || 0).toLocaleString("en-US") + " د.ع";
 function actionBtn(label, cls, fn){ const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
 
 // ===== Login =====
