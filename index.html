@@ -61,7 +61,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.30</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px"> v0.31</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -134,7 +134,8 @@
         <button class="sm ghost" onclick="setAdminSec('customers')">العملاء</button>
         <button class="sm ghost" onclick="setAdminSec('areas')">المناطق</button>
         <button class="sm ghost" onclick="setAdminSec('whs')">المذاخر</button>
-        <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>
+             <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>     
+        <button class="sm ghost" onclick="setAdminSec('library')">المكتبة</button>      
       </div>
       <div id="adminMsg" class="err"></div>
       <div id="adminPane"></div>
@@ -236,8 +237,12 @@
       <button id="reportBtn">إرسال التقرير</button>
       <div id="reportMsg" class="mu"></div>
     </div>
+        <div id="libraryBox" class="card hide">
+      <h3>📚 المكتبة العلمية</h3>
+      <div id="libList"></div>
+    </div>
     <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.30</div></div>
+    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.31</div></div>
     <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
     <div id="appErr" class="err"></div>
     <nav id="tabbar" class="hide"></nav>
@@ -1075,7 +1080,7 @@ function setAdminSec(sec){
   AD.sec = sec; AD.edit = null; aMsg("");
   const btns = document.querySelectorAll("#adminBox .chips button");
   btns.forEach((b) => b.classList.add("ghost"));
-  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4 }[sec];
+  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4, library: 5 }[sec];
   if (btns[idx]) btns[idx].classList.remove("ghost");
   renderAdmin();
 }
@@ -1087,6 +1092,7 @@ function renderAdmin(){
   else if (AD.sec === "areas") renderAdminAreas(pane);
   else if (AD.sec === "whs") renderAdminWhs(pane);
   else if (AD.sec === "targets") renderAdminTargets(pane);
+  else if (AD.sec === "library") renderAdminLibrary(pane);
 }
 function renderAdminProducts(pane){
   const isAdmin = state.role === "admin";
@@ -1249,19 +1255,124 @@ function renderAdminTargets(pane){
   pane.append(ael("div", "mu", "تحديد هدف شهري لمندوب"), repSel, monthInput, amtInput, saveBtn, msg, listBox);
   refreshList();
 }
+// ===== Scientific Library v0.31 =====
+const LIB = { orgId: null };
+
+async function loadLibraryProducts() {
+  const box = $("libList"); if (!box) return;
+  box.textContent = "جارٍ التحميل...";
+  const r = await db.from("product_documents")
+    .select("id, title, description, file_path, product_id, uploaded_at, products(name)")
+    .eq("is_active", true).order("uploaded_at", { ascending: false });
+  if (r.error) { box.textContent = "خطأ: " + r.error.message; return; }
+  box.textContent = "";
+  if (!r.data.length) { box.textContent = "لا توجد نشرات علمية بعد."; return; }
+  const byProd = {};
+  r.data.forEach((d) => {
+    const pname = d.products ? d.products.name : "—";
+    (byProd[pname] = byProd[pname] || []).push(d);
+  });
+  Object.keys(byProd).sort().forEach((pname) => {
+    const h = document.createElement("h3"); h.textContent = pname; h.style.marginTop = "12px"; box.append(h);
+    byProd[pname].forEach((d) => {
+      const c = document.createElement("div"); c.className = "oc";
+      const t = document.createElement("b"); t.textContent = d.title; c.append(t);
+      if (d.description) { const p = document.createElement("div"); p.className = "mu"; p.textContent = d.description; c.append(p); }
+      const btn = actionBtn("📄 فتح النشرة", "sm", async () => {
+        btn.disabled = true;
+        const { data, error } = await db.storage.from("product-docs").createSignedUrl(d.file_path, 3600);
+        btn.disabled = false;
+        if (error) { alert("تعذر فتح الملف: " + error.message); return; }
+        window.open(data.signedUrl, "_blank");
+      });
+      c.append(btn);
+      box.append(c);
+    });
+  });
+}
+
+async function renderAdminLibrary(pane) {
+  pane.textContent = "";
+  if (!["admin","office"].includes(state.role)) { pane.textContent = "هذه الشاشة للإدارة فقط."; return; }
+  if (!LIB.orgId) {
+    const p = await db.from("profiles").select("org_id").eq("id", state.user.id).single();
+    if (!p.error) LIB.orgId = p.data.org_id;
+  }
+  const r = await db.from("products").select("id, name").eq("is_active", true).order("name");
+  const prodMap = {}; (r.data || []).forEach((p) => { prodMap[p.id] = p.name; });
+  const prodSel = asel((r.data || []).map((p) => [p.id, p.name]));
+  const titleInp = ainp("عنوان النشرة (مثلاً: آلية عمل Lodiva Plus)");
+  const descInp = ainp("وصف قصير (اختياري)");
+  const fileInp = document.createElement("input"); fileInp.type = "file"; fileInp.accept = "application/pdf";
+  const uploadMsg = ael("div", "err");
+  const uploadBtn = actionBtn("📤 رفع النشرة", "sm", async () => {
+    if (!prodSel.value) { uploadMsg.textContent = "اختر منتجاً."; return; }
+    if (!titleInp.value.trim()) { uploadMsg.textContent = "اكتب عنواناً."; return; }
+    if (!fileInp.files || !fileInp.files.length) { uploadMsg.textContent = "اختر ملف PDF."; return; }
+    const file = fileInp.files[0];
+    if (!file.name.toLowerCase().endsWith(".pdf")) { uploadMsg.textContent = "الملف يجب أن يكون PDF."; return; }
+    if (file.size > 10 * 1024 * 1024) { uploadMsg.textContent = "الحجم أكبر من 10MB."; return; }
+    uploadBtn.disabled = true; uploadMsg.textContent = "جارٍ الرفع…";
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const fileName = `${LIB.orgId}/${prodSel.value}/${Date.now()}-${safeName}`;
+    const up = await db.storage.from("product-docs").upload(fileName, file);
+    if (up.error) { uploadMsg.textContent = "خطأ في الرفع: " + up.error.message; uploadBtn.disabled = false; return; }
+    const ins = await db.from("product_documents").insert({
+      org_id: LIB.orgId, product_id: prodSel.value,
+      title: titleInp.value.trim(), description: descInp.value.trim() || null,
+      file_path: fileName, file_size: file.size, uploaded_by: state.user.id
+    }).select("id");
+    uploadBtn.disabled = false;
+    if (ins.error) { uploadMsg.textContent = "خطأ في الحفظ: " + ins.error.message; return; }
+    uploadMsg.textContent = "تم الرفع ✓"; uploadMsg.style.color = "var(--ok)";
+    titleInp.value = ""; descInp.value = ""; fileInp.value = "";
+    renderAdminLibrary(pane);
+  });
+  pane.append(ael("div", "mu", "رفع نشرة جديدة"), prodSel, titleInp, descInp, fileInp, uploadBtn, uploadMsg);
+  pane.append(ael("div", "mu", "—"));
+  const listBox = ael("div"); pane.append(listBox);
+  listBox.append(ael("h3", null, "النشرات المرفوعة"));
+  const docsRes = await db.from("product_documents").select("id, title, description, file_path, product_id, uploaded_at").eq("is_active", true).order("uploaded_at", { ascending: false });
+  if (docsRes.error) { listBox.append(ael("div", "err", "خطأ: " + docsRes.error.message)); return; }
+  if (!(docsRes.data || []).length) { listBox.append(ael("div", "mu", "لا توجد نشرات بعد.")); return; }
+  docsRes.data.forEach((d) => {
+    const c = ael("div", "oc");
+    const h = ael("div", "row");
+    h.append(ael("b", null, d.title), ael("span", "tag", prodMap[d.product_id] || "—"));
+    c.append(h);
+    if (d.description) c.append(ael("div", "mu", d.description));
+    const row = ael("div", "chips");
+    row.append(actionBtn("📄 فتح", "sm ghost", async () => {
+      const { data, error } = await db.storage.from("product-docs").createSignedUrl(d.file_path, 3600);
+      if (error) { alert("خطأ: " + error.message); return; }
+      window.open(data.signedUrl, "_blank");
+    }));
+    row.append(actionBtn("🗑 حذف", "sm danger", async () => {
+      if (!confirm("حذف هذه النشرة نهائياً؟")) return;
+      const del = await db.storage.from("product-docs").remove([d.file_path]);
+      if (del.error) { alert("خطأ: " + del.error.message); return; }
+      await db.from("product_documents").delete().eq("id", d.id);
+      renderAdminLibrary(pane);
+    }));
+    c.append(row);
+    listBox.append(c);
+  });
+}
 
 // ===== UI & Tabs =====
-const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>' };
+// ===== UI & Tabs =====
+const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>', book: '<path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4z"/><path d="M8 8h8M8 12h8"/>' };
 const svgIcon = (n) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
-const ALL_BOXES = ["taskBox", "portfolioBox", "limitsBox", "adminBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "alertBox", "acctBox", "repView"];
+const ALL_BOXES = ["taskBox", "portfolioBox", "limitsBox", "adminBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "libraryBox", "alertBox", "acctBox", "repView"];
 $("acctBox").append($("logoutBtn"), $("appErr"));
 
 function tabsFor(R){
   const alerts = { id: "alerts", label: "التنبيهات", icon: "bell", boxes: ["alertBox"] };
   const tasks = { id: "tasks", label: "المهام", icon: "clipboard", boxes: ["taskBox"] };
   const port = { id: "port", label: "الخطة", icon: "target", boxes: ["portfolioBox"] };
-  if (R === "rep") return [
+    if (R === "rep") return [
     { id: "home", label: "الرئيسية", icon: "home", boxes: ["repBox", "custBox"] }, port, tasks,
+    { id: "library", label: "المكتبة", icon: "book", boxes: ["libraryBox"] },
     { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["orderBox", "myOrdersBox"] }, alerts,
     { id: "me", label: "حسابي", icon: "user", boxes: ["reportBox", "acctBox"] }];
   if (R === "warehouse") return [
@@ -1294,7 +1405,7 @@ function applyTab(){
   document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("on", !state.repMode && b.dataset.id === tab.id));
   if (!state.repMode && tab.id === "alerts") markAlertsSeen();
   if (!state.repMode && tab.boxes.includes("adminBox")) loadAdminData();
-  if (state.role === "rep" && !state.repMode && tab.id === "home") loadTarget();
+  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4, library: 5 }[sec];
   if (map && tab.boxes.includes("mapBox") && !state.repMode) setTimeout(() => { map.invalidateSize(); if (!state.mapFitted) { fitAll(); state.mapFitted = true; } }, 120);
   window.scrollTo(0, 0);
 }
