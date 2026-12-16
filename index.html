@@ -61,7 +61,7 @@
 </head>
 <body>
 <main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px"> v0.31</span></h1>
+  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.31</span></h1>
 
   <section id="loginBox" class="card">
     <h3>تسجيل الدخول</h3>
@@ -134,8 +134,8 @@
         <button class="sm ghost" onclick="setAdminSec('customers')">العملاء</button>
         <button class="sm ghost" onclick="setAdminSec('areas')">المناطق</button>
         <button class="sm ghost" onclick="setAdminSec('whs')">المذاخر</button>
-             <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>     
-        <button class="sm ghost" onclick="setAdminSec('library')">المكتبة</button>      
+        <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>
+        <button class="sm ghost" onclick="setAdminSec('library')">المكتبة</button>
       </div>
       <div id="adminMsg" class="err"></div>
       <div id="adminPane"></div>
@@ -237,7 +237,7 @@
       <button id="reportBtn">إرسال التقرير</button>
       <div id="reportMsg" class="mu"></div>
     </div>
-        <div id="libraryBox" class="card hide">
+    <div id="libraryBox" class="card hide">
       <h3>📚 المكتبة العلمية</h3>
       <div id="libList"></div>
     </div>
@@ -261,7 +261,7 @@ const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", 
 const PING_EVERY_MS = 20000;
 
 const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
-                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15} };
+                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15}, targetHasData:false };
 
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
 const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
@@ -539,7 +539,7 @@ $("savePortBtn").onclick = async () => {
   loadPortfolio();
 };
 
-// ===== Sales Targets (جديد v0.30) =====
+// ===== Sales Targets =====
 async function loadTarget() {
   if (state.role !== "rep") return;
   const month = todayIQ().slice(0, 7) + "-01";
@@ -548,7 +548,9 @@ async function loadTarget() {
     db.from("orders").select("total").eq("rep_id", state.user.id).neq("status", "cancelled").gte("created_at", month + "T00:00:00+03:00")
   ]);
   const box = $("targetBox");
-  if (!tgt.data || !tgt.data.target_amount) { box.classList.add("hide"); return; }
+  if (tgt.error) { state.targetHasData = false; box.classList.add("hide"); return; }
+  if (!tgt.data || !tgt.data.target_amount) { state.targetHasData = false; box.classList.add("hide"); return; }
+  state.targetHasData = true;
   box.classList.remove("hide");
   const target = Number(tgt.data.target_amount);
   const achieved = (sales.data || []).reduce((a, o) => a + Number(o.total || 0), 0);
@@ -747,28 +749,6 @@ async function loadMonth(){
   t.append(a, b); box.append(t);
 }
   
-// ===== Sales Targets (الأهداف المالية) =====
-async function loadTarget() {
-  if (state.role !== "rep") return;
-  const month = todayIQ().slice(0, 7) + "-01";
-  const [tgt, sales] = await Promise.all([
-    db.from("sales_targets").select("target_amount").eq("rep_id", state.user.id).eq("month", month).maybeSingle(),
-    db.from("orders").select("total").eq("rep_id", state.user.id).neq("status", "cancelled").gte("created_at", month + "T00:00:00+03:00")
-  ]);
-  const box = $("targetBox");
-  if (tgt.error) { state.targetHasData = false; box.classList.add("hide"); return; }
-  if (!tgt.data || !tgt.data.target_amount) { state.targetHasData = false; box.classList.add("hide"); return; }
-  state.targetHasData = true;
-  box.classList.remove("hide");
-  const target = Number(tgt.data.target_amount);
-  const achieved = (sales.data || []).reduce((a, o) => a + Number(o.total || 0), 0);
-  const pct = Math.min(100, Math.round((achieved / target) * 100));
-  $("targetInfo").innerHTML = `<div class="row"><span>الهدف</span><b>${fmtMoney(target)}</b></div><div class="row"><span>المُنجز</span><b class="${achieved >= target ? 'on' : ''}">${fmtMoney(achieved)}</b></div>`;
-  $("targetFill").style.width = pct + "%";
-  $("targetFill").style.background = achieved >= target ? "var(--ok)" : "var(--pr)";
-  $("targetPct").textContent = `التقدم: ${pct}%`;
-}
-
 // ===== Tasks =====
 const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", completed: "مكتملة", cancelled: "ملغاة" };
 async function loadTasks(){
@@ -1255,6 +1235,7 @@ function renderAdminTargets(pane){
   pane.append(ael("div", "mu", "تحديد هدف شهري لمندوب"), repSel, monthInput, amtInput, saveBtn, msg, listBox);
   refreshList();
 }
+
 // ===== Scientific Library v0.31 =====
 const LIB = { orgId: null };
 
@@ -1360,7 +1341,6 @@ async function renderAdminLibrary(pane) {
 }
 
 // ===== UI & Tabs =====
-// ===== UI & Tabs =====
 const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>', book: '<path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4z"/><path d="M8 8h8M8 12h8"/>' };
 const svgIcon = (n) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
 const ALL_BOXES = ["taskBox", "portfolioBox", "limitsBox", "adminBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "libraryBox", "alertBox", "acctBox", "repView"];
@@ -1370,7 +1350,7 @@ function tabsFor(R){
   const alerts = { id: "alerts", label: "التنبيهات", icon: "bell", boxes: ["alertBox"] };
   const tasks = { id: "tasks", label: "المهام", icon: "clipboard", boxes: ["taskBox"] };
   const port = { id: "port", label: "الخطة", icon: "target", boxes: ["portfolioBox"] };
-    if (R === "rep") return [
+  if (R === "rep") return [
     { id: "home", label: "الرئيسية", icon: "home", boxes: ["repBox", "custBox"] }, port, tasks,
     { id: "library", label: "المكتبة", icon: "book", boxes: ["libraryBox"] },
     { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["orderBox", "myOrdersBox"] }, alerts,
@@ -1405,7 +1385,8 @@ function applyTab(){
   document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("on", !state.repMode && b.dataset.id === tab.id));
   if (!state.repMode && tab.id === "alerts") markAlertsSeen();
   if (!state.repMode && tab.boxes.includes("adminBox")) loadAdminData();
-  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4, library: 5 }[sec];
+  if (state.role === "rep" && !state.repMode && tab.id === "home") loadTarget();
+  if (state.role === "rep" && !state.repMode && tab.id === "library") loadLibraryProducts();
   if (map && tab.boxes.includes("mapBox") && !state.repMode) setTimeout(() => { map.invalidateSize(); if (!state.mapFitted) { fitAll(); state.mapFitted = true; } }, 120);
   window.scrollTo(0, 0);
 }
