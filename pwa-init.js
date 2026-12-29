@@ -1,4 +1,16 @@
-// تسجيل Service Worker
+// === MedRep PWA Init — كل شي هنا ===
+
+// 1. إضافة manifest ديناميكياً (بدون تعديل HTML)
+(function () {
+  if (!document.querySelector('link[rel="manifest"]')) {
+    const link = document.createElement('link');
+    link.rel = 'manifest';
+    link.href = './manifest.json';
+    document.head.appendChild(link);
+  }
+})();
+
+// 2. تسجيل Service Worker
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js')
@@ -7,7 +19,7 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-// مؤشر حالة الاتصال (يُنشأ تلقائياً)
+// 3. مؤشر حالة الاتصال
 (function () {
   const badge = document.createElement('div');
   badge.id = 'netBadge';
