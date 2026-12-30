@@ -751,9 +751,26 @@ async function loadMonth(){
   
 // ===== Tasks =====
 const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", completed: "مكتملة", cancelled: "ملغاة" };
+const taskNoteDrafts = new Map();
+let taskLoadSequence = 0, lastTaskRenderKey = null, lastTaskRepOptionsKey = null;
+function showTaskLoadError(box, message){
+  let err = box.querySelector(".task-load-error");
+  if (!err) {
+    if (box.textContent === "جارٍ التحميل...") box.textContent = "";
+    err = document.createElement("div"); err.className = "err task-load-error"; box.prepend(err);
+  }
+  err.textContent = message;
+}
+function showTaskActionError(card, message){
+  let err = card.querySelector(".task-action-error");
+  if (!err) { err = document.createElement("div"); err.className = "err task-action-error"; card.append(err); }
+  err.textContent = message;
+}
 async function loadTasks(){
-  const box = $("taskList"); box.textContent = "جارٍ التحميل...";
+  const loadId = ++taskLoadSequence, box = $("taskList");
+  if (!box.childNodes.length) box.textContent = "جارٍ التحميل...";
   const isMgr = MANAGER_ROLES.includes(state.role);
+  let reps = [];
   if (isMgr) {
     $("taskForm").classList.remove("hide");
     let q = db.from("profiles").select("id, full_name, role").eq("is_active", true).neq("id", state.user.id).order("full_name");
@@ -761,18 +778,46 @@ async function loadTasks(){
     else if (state.role === 'supervisor') q = q.eq('role', 'rep');
     else q = q.in("role", ["rep", "team_leader"]);
     const users = await q;
-    const sel = $("taskRep"); sel.textContent = "";
-    if (users.data && users.data.length > 0) {
-      users.data.forEach(u => { const o = document.createElement("option"); o.value = u.id; o.textContent = `${u.full_name} (${ROLES[u.role] || u.role})`; sel.append(o); });
-    } else { const o = document.createElement("option"); o.textContent = "لا يوجد موظفون تحت إمرتك"; o.value = ""; sel.append(o); }
+    if (loadId !== taskLoadSequence) return;
+    if (users.error) { showTaskLoadError(box, "خطأ في تحميل الموظفين: " + users.error.message); return; }
+    reps = users.data || [];
   } else { $("taskForm").classList.add("hide"); }
   const q = db.from("tasks").select("id, title, description, status, created_at, assigned_to, assigned_by, completion_notes, profiles!tasks_assigned_to_fkey(full_name)").order("created_at", { ascending: false });
   if (!isMgr) q.eq("assigned_to", state.user.id);
   const r = await q;
-  if (r.error) { box.textContent = "خطأ في المهام: " + r.error.message; return; }
+  if (loadId !== taskLoadSequence) return;
+  if (r.error) {
+    showTaskLoadError(box, "خطأ في المهام: " + r.error.message);
+    return;
+  }
+  const data = r.data || [];
+  const activeTaskIds = new Set(data.filter((t) => t.status === "in_progress").map((t) => t.id));
+  for (const id of taskNoteDrafts.keys()) if (!activeTaskIds.has(id)) taskNoteDrafts.delete(id);
+  if (isMgr) {
+    const sel = $("taskRep"), keep = sel.value, wasFocused = document.activeElement === sel;
+    const options = reps.map((u) => [u.id, `${u.full_name} (${ROLES[u.role] || u.role})`]);
+    const optionsKey = JSON.stringify(options);
+    if (optionsKey !== lastTaskRepOptionsKey) {
+      sel.textContent = "";
+      const empty = document.createElement("option"); empty.value = "";
+      empty.textContent = options.length ? "— اختر الموظف —" : "لا يوجد موظفون تحت إمرتك";
+      sel.append(empty);
+      options.forEach(([id, label]) => { const o = document.createElement("option"); o.value = id; o.textContent = label; sel.append(o); });
+      sel.value = options.some(([id]) => id === keep) ? keep : "";
+      lastTaskRepOptionsKey = optionsKey;
+      if (wasFocused) sel.focus({ preventScroll: true });
+    }
+  }
+  const renderKey = JSON.stringify([state.user.id, state.role, data.map((t) => [t.id, t.title, t.description, t.status, t.created_at, t.assigned_to, t.completion_notes, t.profiles && t.profiles.full_name])]);
+  const oldError = box.querySelector(".task-load-error"); if (oldError) oldError.remove();
+  if (renderKey === lastTaskRenderKey) return;
+  const active = document.activeElement;
+  const activeNoteId = box.contains(active) && active.dataset.taskNoteId ? active.dataset.taskNoteId : null;
+  const noteSelection = activeNoteId ? [active.selectionStart, active.selectionEnd] : null;
   box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد مهام حالياً."; return; }
-  r.data.forEach(t => {
+  lastTaskRenderKey = renderKey;
+  if (!data.length) { box.textContent = "لا توجد مهام حالياً."; return; }
+  data.forEach(t => {
     const isDone = t.status === 'completed', isProgress = t.status === 'in_progress';
     const c = document.createElement("div"); c.className = "oc" + (isDone ? " task-done" : "");
     const head = document.createElement("div"); head.className = "row";
@@ -787,15 +832,35 @@ async function loadTasks(){
     if (t.description) { const d = document.createElement("div"); d.className = "oi"; d.textContent = t.description; c.append(d); }
     if (t.completion_notes) { const n = document.createElement("div"); n.className = "oi"; n.style.color = "var(--pr)"; n.textContent = "ملاحظة الإنجاز: " + t.completion_notes; c.append(n); }
     if (!isMgr) {
-      if (t.status === 'pending') { const btn = actionBtn("▶ بدء المهمة", "", async () => { btn.disabled = true; await db.from("tasks").update({ status: "in_progress" }).eq("id", t.id); loadTasks(); }); c.append(btn); }
+      if (t.status === 'pending') {
+        const btn = actionBtn("▶ بدء المهمة", "", async () => {
+          btn.disabled = true;
+          const result = await db.from("tasks").update({ status: "in_progress" }).eq("id", t.id).select("id").maybeSingle();
+          if (result.error || !result.data) { btn.disabled = false; showTaskActionError(c, "تعذر بدء المهمة: " + (result.error ? result.error.message : "لم يتم العثور على المهمة.")); return; }
+          await loadTasks();
+        });
+        c.append(btn);
+      }
       else if (t.status === 'in_progress') {
-        const noteInp = document.createElement("input"); noteInp.placeholder = "اكتب ملاحظة الإنجاز (اختياري)…"; noteInp.id = `note-${t.id}`;
-        const btn = actionBtn("✓ إنهاء المهمة", "", async () => { btn.disabled = true; const notes = $(`note-${t.id}`).value.trim() || null; await db.from("tasks").update({ status: "completed", completion_notes: notes }).eq("id", t.id); loadTasks(); });
+        const noteInp = document.createElement("input"); noteInp.placeholder = "اكتب ملاحظة الإنجاز (اختياري)…"; noteInp.id = `note-${t.id}`; noteInp.dataset.taskNoteId = t.id;
+        noteInp.value = taskNoteDrafts.get(t.id) || "";
+        noteInp.oninput = () => taskNoteDrafts.set(t.id, noteInp.value);
+        const btn = actionBtn("✓ إنهاء المهمة", "", async () => {
+          btn.disabled = true;
+          const notes = noteInp.value.trim() || null;
+          const result = await db.from("tasks").update({ status: "completed", completion_notes: notes }).eq("id", t.id).select("id").maybeSingle();
+          if (result.error || !result.data) { btn.disabled = false; showTaskActionError(c, "تعذر إنهاء المهمة: " + (result.error ? result.error.message : "لم يتم العثور على المهمة.")); return; }
+          taskNoteDrafts.delete(t.id); await loadTasks();
+        });
         c.append(noteInp, btn);
       }
     }
     box.append(c);
   });
+  if (activeNoteId) {
+    const restored = [...box.querySelectorAll("[data-task-note-id]")].find((input) => input.dataset.taskNoteId === activeNoteId);
+    if (restored) { restored.focus({ preventScroll: true }); if (noteSelection) restored.setSelectionRange(...noteSelection); }
+  }
 }
 $("addTaskBtn").onclick = async () => {
   const repId = $("taskRep").value, title = $("taskTitle").value.trim(), desc = $("taskDesc").value.trim();
@@ -1108,7 +1173,26 @@ function renderAdminCustomers(pane){
   const canC = state.role === "admin" || state.role === "office";
   const tools = ael("div"); const q = ainp("بحث بالاسم…"); q.value = AD.q;
   const kf = asel([["all", "كل الأنواع"], ["doctor", "أطباء"], ["pharmacy", "صيدليات"], ["clinic", "عيادات"], ["hospital", "مستشفيات"]], AD.kind);
-  q.oninput = () => { AD.q = q.value; renderAdmin(); }; kf.onchange = () => { AD.kind = kf.value; renderAdmin(); };
+  const list = ael("div");
+  function renderList(){
+    list.textContent = "";
+    const items = (AD.d.customers || []).filter((c) => (AD.kind === "all" || c.kind === AD.kind) && (!AD.q || c.name.indexOf(AD.q) >= 0));
+    list.append(ael("div", "mu", items.length + " عميل"));
+    items.slice(0, 60).forEach((c) => {
+      const card = ael("div", "oc" + (c.is_active ? "" : " task-done"));
+      const h = ael("div", "row"); h.append(ael("b", null, c.name), ael("span", "tag", AKIND[c.kind] || c.kind)); card.append(h);
+      card.append(ael("div", "mu", aTerr(c.territory_id) + (c.phone ? " · " + c.phone : "") + (c.lat != null ? " · 📍" : " · بلا موقع") + (c.is_active ? "" : " · موقوف")));
+      if (canC) {
+        const r = ael("div", "chips");
+        r.append(actionBtn(c.is_active ? "إيقاف" : "تفعيل", "sm ghost", () => aWrite(db.from("customers").update({ is_active: !c.is_active }).eq("id", c.id).select("id"), c.is_active ? "تم الإيقاف." : "تم التفعيل ✓").then(() => { if (typeof loadCustomers === "function") loadCustomers(); })));
+        card.append(r);
+      }
+      list.append(card);
+    });
+    if (items.length > 60) list.append(ael("div", "mu", "يُعرض أول 60 فقط. استخدم البحث."));
+  }
+  q.oninput = () => { AD.q = q.value; renderList(); };
+  kf.onchange = () => { AD.kind = kf.value; renderList(); };
   tools.append(q, kf); pane.append(tools);
   if (canC) {
     const kind = asel([["pharmacy", "صيدلية"], ["doctor", "طبيب"], ["clinic", "عيادة"], ["hospital", "مستشفى"]]);
@@ -1124,21 +1208,7 @@ function renderAdminCustomers(pane){
     });
     pane.append(ael("div", "mu", "إضافة عميل جديد"), kind, name, phone, addr, terr, lat, lng, add);
   }
-  const list = ael("div"); pane.append(list);
-  const items = (AD.d.customers || []).filter((c) => (AD.kind === "all" || c.kind === AD.kind) && (!AD.q || c.name.indexOf(AD.q) >= 0));
-  list.append(ael("div", "mu", items.length + " عميل"));
-  items.slice(0, 60).forEach((c) => {
-    const card = ael("div", "oc" + (c.is_active ? "" : " task-done"));
-    const h = ael("div", "row"); h.append(ael("b", null, c.name), ael("span", "tag", AKIND[c.kind] || c.kind)); card.append(h);
-    card.append(ael("div", "mu", aTerr(c.territory_id) + (c.phone ? " · " + c.phone : "") + (c.lat != null ? " · 📍" : " · بلا موقع") + (c.is_active ? "" : " · موقوف")));
-    if (canC) {
-      const r = ael("div", "chips");
-      r.append(actionBtn(c.is_active ? "إيقاف" : "تفعيل", "sm ghost", () => aWrite(db.from("customers").update({ is_active: !c.is_active }).eq("id", c.id).select("id"), c.is_active ? "تم الإيقاف." : "تم التفعيل ✓").then(() => { if (typeof loadCustomers === "function") loadCustomers(); })));
-      card.append(r);
-    }
-    list.append(card);
-  });
-  if (items.length > 60) list.append(ael("div", "mu", "يُعرض أول 60 فقط. استخدم البحث."));
+  pane.append(list); renderList();
 }
 function renderAdminAreas(pane){
   const isAdmin = state.role === "admin";
