@@ -1,5 +1,7 @@
--- MedRep: Database Setup
--- هذا الملف يحتوي على جميع الأكواد التي شغلناها في Supabase
+-- MedRep: Database Setup (Historical / Partial Reference)
+-- تنبيه: هذا الملف قديم ولا يشمل جميع الجداول والدوال وسياسات RLS المستخدمة في الواجهة الحالية (v0.32).
+-- راجع الملف: supabase/SCHEMA_REFERENCE.md لمعرفة المتطلبات الكاملة للواجهة.
+-- يُنصح بتصدير المخطط الفعلي من Supabase (Database Dump) وحفظه كـ migration رسمي.
 
 -- 1. الجداول الأساسية
 create table if not exists organizations (id uuid primary key default gen_random_uuid(), name text not null, doctor_limit int default 6, pharmacy_limit int default 15);
