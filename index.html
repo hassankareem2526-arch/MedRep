@@ -1,1415 +1,433 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>MedRep</title><link rel="manifest" href="./manifest.json">
-<style>
-  :root{--bg:#f4f6f8;--card:#fff;--tx:#14202b;--mu:#667585;--pr:#0f766e;--pt:#fff;--bd:#dde3e9;--er:#b91c1c;--ok:#15803d}
-  @media (prefers-color-scheme:dark){:root{--bg:#10161c;--card:#1a232c;--tx:#e8eef3;--mu:#93a2b0;--pr:#2dd4bf;--pt:#06201d;--bd:#2b3743;--er:#f87171;--ok:#4ade80}}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;padding:env(safe-area-inset-top,0px) 12px calc(env(safe-area-inset-bottom,0px) + 96px)}
-  main{max-width:640px;margin:0 auto;padding:12px 0}
-  .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
-  h1{font-size:20px;margin:8px 0 12px} h3{margin:0 0 10px;font-size:15px}
-  input,button{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px}
-  input{background:var(--bg);color:var(--tx)}
-  button{background:var(--pr);color:var(--pt);font-weight:600;border:0;cursor:pointer}
-  button.ghost{background:transparent;color:var(--pr);border:1px solid var(--pr)}
-  button.danger{background:var(--er);color:#fff}
-  .row{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--bd)}
-  .row:last-child{border:0}
-  .mu{color:var(--mu);font-size:13px}
-  .err{color:var(--er);font-size:14px;margin:6px 0}
-  .on{color:var(--ok);font-weight:700}
-  .hide{display:none}
-  textarea,select{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid var(--bd);margin-bottom:8px;background:var(--bg);color:var(--tx)}
-  textarea{min-height:80px}
-  .warn{color:#b45309;font-weight:700}
-  #visitTimer{font-size:22px;font-weight:700;margin:6px 0}
-  .r3{display:flex;gap:8px} .r3 input{margin-bottom:8px}
-  .oc{border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:10px}
-  .oc .row{border:0;padding:2px 0}
-  .st{font-size:12px;border:1px solid currentColor;border-radius:99px;padding:2px 8px;font-weight:600}
-  .s-new{color:#b45309}.s-preparing{color:#2563eb}.s-released{color:var(--pr)}.s-delivered{color:var(--ok)}.s-cancelled{color:var(--er)}
-  .oi{font-size:14px;padding:2px 0}
-  .kp{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
-  .tile{background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:12px;text-align:center;cursor:pointer}
-  .tile b{display:block;font-size:19px;margin-bottom:2px} .tile span{font-size:13px;color:var(--mu)}
-  .tile.sel{border-color:var(--pr);box-shadow:0 0 0 1px var(--pr)}
-  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-  .chip{font-size:12px;background:var(--bg);border:1px solid var(--bd);border-radius:99px;padding:3px 9px}
-  .tbl{width:100%;border-collapse:collapse;font-size:12px;min-width:520px}
-  .tbl th,.tbl td{border-bottom:1px solid var(--bd);padding:6px 5px;text-align:right;vertical-align:top}
-  .tbl th{color:var(--mu);font-weight:600}
-  .tbl tr.sub td{background:var(--bg);font-weight:700}
-  .tbl tr.tot td{font-weight:800;border-top:2px solid var(--tx);font-size:13px}
-  button.sm{width:auto;padding:6px 12px;margin:0;font-size:13px}
-  #tabbar{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-width:640px;margin:0 auto;background:var(--card);border:1px solid var(--bd);border-radius:28px;display:flex;justify-content:space-around;padding:6px 4px;box-shadow:0 6px 20px rgba(0,0,0,.16);z-index:1000}
-  #tabbar.hide{display:none}
-  .tabbtn{flex:1;background:none;border:0;color:var(--mu);padding:6px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:10.5px;font-weight:600;position:relative;margin:0;width:auto;border-radius:20px}
-  .tabbtn.on{color:var(--pr);background:color-mix(in srgb, var(--pr) 14%, transparent)}
-  .tabbtn svg{display:block}
-  .badge{position:absolute;top:0;left:calc(50% + 2px);background:#d32f2f;color:#fff;border-radius:99px;font-size:10px;min-width:18px;height:18px;line-height:18px;padding:0 4px;text-align:center;font-weight:700}
-  .badge.hide{display:none}
-  .tag{font-size:12px;border:1px solid var(--bd);border-radius:99px;padding:2px 8px;color:var(--mu)}
-  .task-done{opacity:0.6}
-  .progress-bar{height:6px;background:#e2e8f0;border-radius:3px;overflow:hidden;margin-top:4px}
-  .progress-fill{height:100%;background:var(--pr);width:0%}
-</style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MedRep — نظام إدارة مندوبي الأدوية</title>
+  <meta name="description" content="منصة متكاملة لإدارة مندوبي الأدوية، الزيارات الميدانية، المهام، الطلبيات، المخزون، والتقارير.">
+  <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c1318" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="MedRep">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
+  <link rel="icon" type="image/png" sizes="64x64" href="./icons/favicon-64.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<main>
-  <h1>⚕ MedRep <span class="mu" style="font-size:12px">v0.31</span></h1>
-
-  <section id="loginBox" class="card">
-    <h3>تسجيل الدخول</h3>
-    <input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
-    <input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password">
-    <button id="loginBtn">دخول</button>
-    <div id="loginErr" class="err"></div>
-  </section>
-
-  <section id="appBox" class="hide">
-    <div class="card">
-      <h3 id="who"></h3>
-      <div id="orgName" class="mu"></div>
-    </div>
-
-    <div id="targetBox" class="card hide">
-      <h3>🎯 هدف الشهر</h3>
-      <div id="targetInfo"></div>
-      <div class="progress-bar" style="height:10px;margin-top:8px">
-        <div id="targetFill" class="progress-fill"></div>
-      </div>
-      <div id="targetPct" class="mu" style="text-align:center;margin-top:4px"></div>
-    </div>
-
-    <div id="taskBox" class="card hide">
-      <h3>📋 المهام</h3>
-      <div id="taskForm" class="hide" style="margin-bottom:15px;padding-bottom:15px;border-bottom:1px solid var(--bd)">
-        <select id="taskRep"></select>
-        <input id="taskTitle" placeholder="عنوان المهمة">
-        <textarea id="taskDesc" placeholder="تفاصيل إضافية (اختياري)" style="min-height:60px"></textarea>
-        <button id="addTaskBtn" class="sm">+ إضافة مهمة</button>
-        <div id="taskMsg" class="err"></div>
-      </div>
-      <div id="taskList"></div>
-    </div>
-
-    <div id="portfolioBox" class="card hide">
-      <h3>🎯 خطة الزيارات</h3>
-      <div class="mu" style="margin-bottom:10px">عملاء زيارتك الدورية. المتبقي: <span id="docLeft">6</span> أطباء، <span id="pharmLeft">15</span> صيدلية.</div>
-      <div id="portfolioList"></div>
-      <div id="addPortForm" class="hide" style="margin-top:15px;padding-top:15px;border-top:1px solid var(--bd)">
-        <select id="portCustSelect"></select>
-        <select id="portCategory">
-          <option value="A">الفئة A (هدف 4 زيارات شهرياً)</option>
-          <option value="B" selected>الفئة B (هدف زيارتين شهرياً)</option>
-          <option value="C">الفئة C (هدف زيارة شهرياً)</option>
-        </select>
-        <button id="savePortBtn" class="sm">إضافة للخطة</button>
-        <button id="cancelPortBtn" class="sm ghost">إلغاء</button>
-        <div id="portMsg" class="err"></div>
-      </div>
-      <button id="addPortCustBtn" class="ghost">+ إضافة عميل للخطة</button>
-    </div>
-
-    <div id="limitsBox" class="card hide">
-      <h3>⚙️ حدود خطة الزيارات</h3>
-      <div class="mu" style="margin-bottom:10px">تحديد الحد الأقصى للأطباء والصيدليات لكل مندوب.</div>
-      <div class="r3">
-        <input id="setDocLimit" type="number" min="1" placeholder="حد الأطباء">
-        <input id="setPharmLimit" type="number" min="1" placeholder="حد الصيدليات">
-      </div>
-      <button id="saveLimitsBtn" class="sm">حفظ الحدود</button>
-      <div id="limitsMsg" class="err"></div>
-    </div>
-
-    <div id="adminBox" class="card hide">
-      <h3>🛠 إدارة البيانات</h3>
-      <div class="chips" style="margin-bottom:10px">
-        <button class="sm" onclick="setAdminSec('products')">المنتجات</button>
-        <button class="sm ghost" onclick="setAdminSec('customers')">العملاء</button>
-        <button class="sm ghost" onclick="setAdminSec('areas')">المناطق</button>
-        <button class="sm ghost" onclick="setAdminSec('whs')">المذاخر</button>
-        <button class="sm ghost" onclick="setAdminSec('targets')">الأهداف</button>
-        <button class="sm ghost" onclick="setAdminSec('library')">المكتبة</button>
-      </div>
-      <div id="adminMsg" class="err"></div>
-      <div id="adminPane"></div>
-    </div>
-
-    <div id="repBox" class="card hide">
-      <h3>الدوام</h3>
-      <div id="shiftStatus" class="mu">لم تبدأ الدوام بعد.</div>
-      <div id="shiftInfo" class="mu"></div>
-      <button id="startBtn">بدء الدوام وإرسال موقعي</button>
-      <button id="endBtn" class="danger hide">إنهاء الدوام</button>
-      <div id="shiftMsg" class="err"></div>
-      <div id="visitBox" class="hide" style="margin-top:14px;border-top:1px solid var(--bd);padding-top:12px">
-        <h3>الزيارات</h3>
-        <div id="visitCur" class="hide">
-          <div id="visitTitle" style="font-weight:700"></div>
-          <div id="visitTimer" class="on"></div>
-          <select id="visitOutcome">
-            <option>تمت الزيارة</option><option>ناجحة (اهتمام / وصف)</option>
-            <option>غير موجود</option><option>تحتاج متابعة</option>
-          </select>
-          <textarea id="visitNotes" placeholder="ملاحظات الزيارة…"></textarea>
-          <button id="visitOutBtn" class="danger">تسجيل خروج من الزيارة</button>
+  <header id="topbar" class="topbar hide">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="./icons/icon-192.png" alt="MedRep" class="brand-icon" width="34" height="34">
+        <div class="brand-text">
+          <div class="brand-name">MedRep <span class="ver-pill">v0.32</span></div>
+          <div id="topbarSub" class="brand-sub">إدارة الميدان والمبيعات</div>
         </div>
-        <div id="visitMsg" class="err"></div>
-        <div class="mu">زيارات هذا الدوام</div>
-        <div id="visitList"></div>
+      </div>
+      <div class="topbar-actions">
+        <button id="refreshAllBtn" type="button" class="icon-btn" title="تحديث البيانات" aria-label="تحديث البيانات">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <polyline points="21 3 21 9 15 9"/>
+          </svg>
+        </button>
+        <button id="avatarChip" type="button" class="avatar-chip" title="حسابي" aria-label="حسابي">م</button>
       </div>
     </div>
+  </header>
 
-    <div id="orderBox" class="card hide">
-      <h3>طلبية جديدة للمذخر</h3>
-      <select id="ordCust"></select>
-      <select id="ordProd"></select>
-      <select id="ordWh"></select>
-      <div id="ordAvail" class="mu"></div>
-      <div class="r3">
-        <input id="ordQty" type="number" min="1" placeholder="الكمية">
-        <input id="ordBonus" type="number" min="0" placeholder="بونص">
-        <input id="ordDisc" type="number" min="0" max="100" placeholder="خصم %">
+  <main>
+    <!-- Login View -->
+    <section id="loginBox" class="login-shell">
+      <div class="login-card">
+        <div class="login-head">
+          <img src="./icons/icon-192.png" alt="شعار MedRep" class="login-logo" width="68" height="68">
+          <h1>MedRep</h1>
+          <p>منصة إدارة مندوبي الأدوية، الزيارات، المهام، والطلبيات</p>
+        </div>
+        <form id="loginForm" novalidate>
+          <div class="field">
+            <label for="email" class="field-label">البريد الإلكتروني</label>
+            <input id="email" type="email" placeholder="name@company.com" autocomplete="username" inputmode="email" required>
+          </div>
+          <div class="field">
+            <label for="password" class="field-label">كلمة المرور</label>
+            <div class="pw-wrap">
+              <input id="password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+              <button id="togglePwBtn" type="button" class="pw-toggle" aria-label="إظهار أو إخفاء كلمة المرور">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <button id="loginBtn" type="submit">تسجيل الدخول</button>
+          <div id="loginErr" class="err" role="alert"></div>
+        </form>
+        <div class="login-foot">MedRep v0.32 · نظام آمن ومتجاوب</div>
       </div>
-      <button id="ordAdd" class="ghost">+ إضافة للطلبية</button>
-      <div id="ordCart"></div>
-      <textarea id="ordNotes" placeholder="ملاحظات للمذخر"></textarea>
-      <button id="ordSend" class="hide">إرسال للمذخر</button>
-      <div id="ordMsg" class="err"></div>
-    </div>
-    <div id="myStockBox" class="card hide"><h3>المتوفر في المذاخر</h3><div id="myStock"></div></div>
-    <div id="myOrdersBox" class="card hide"><h3>طلباتي</h3><div id="myOrders"></div></div>
-    <div id="whBox" class="card hide"><h3>طلبيات المذخر</h3><div id="whOrders"></div><div id="whMsg" class="err"></div></div>
-    <div id="repView" class="card hide">
-      <div class="row"><button id="repBack" class="sm ghost">رجوع ▶</button><b id="repName"></b></div>
-      <div id="repStatus" class="mu"></div>
-      <div id="repTiles" class="kp"></div>
-      <div class="chips" style="margin-bottom:10px">
-        <button id="tabUnv" class="sm ghost">غير المزارة</button>
-        <button id="tabRep" class="sm ghost">التقارير</button>
-        <button id="repRefresh" class="sm ghost">تحديث</button>
+    </section>
+
+    <!-- Authenticated App Shell -->
+    <section id="appBox" class="hide">
+      <div id="heroCard" class="card hero-card">
+        <div class="hero-row">
+          <div class="row-stack">
+            <div id="who" class="hero-name"></div>
+            <div id="orgName" class="mu"></div>
+          </div>
+          <span id="roleBadge" class="hero-role"></span>
+        </div>
       </div>
-      <div class="row"><button id="rmPrev" class="sm ghost">السابق ▶</button><b id="rmLabel"></b><button id="rmNext" class="sm ghost">◀ التالي</button></div>
-      <div id="repContent" style="overflow-x:auto;margin-top:8px"></div>
-      <div id="repMsg" class="err"></div>
-    </div>
-    <div id="teamBox" class="card hide"><h3>👥 المندوبون</h3><div id="teamStats"></div></div>
-    <div id="orgBox" class="card hide"><h3>🏢 الهيكل الإداري</h3><div id="orgTree"></div><div id="orgMsg" class="err"></div></div>
-    <div id="mapBox" class="card hide">
-      <h3>🗺 الخريطة</h3>
-      <div id="map" style="height:320px;border-radius:12px;direction:ltr;margin-bottom:8px"></div>
-      <button id="fitBtn" class="ghost sm" style="margin-bottom:8px">عرض الجميع</button>
-      <div id="teamList"></div>
-      <div id="teamMsg" class="err"></div>
-    </div>
-    <div id="offBox" class="card hide"><h3>🔔 آخر الطلبيات</h3><div id="offOrders"></div></div>
-    <div id="stockBox" class="card hide">
-      <h3>📦 المخزون</h3>
-      <div id="stockList"></div>
-      <select id="stWh" style="margin-top:10px"></select>
-      <div id="rcForm">
-        <div style="margin-top:6px;font-weight:700">استلام بضاعة</div>
-        <select id="rcProd"></select>
-        <input id="rcBatch" placeholder="رقم التشغيلة">
-        <input id="rcExp" type="date">
-        <input id="rcQty" type="number" min="1" placeholder="الكمية">
-        <button id="rcBtn">تسجيل الاستلام</button>
+
+      <div id="targetBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">🎯 هدف الشهر</h3>
+          <span id="targetPct" class="st s-released num"></span>
+        </div>
+        <div id="targetInfo"></div>
+        <div class="progress-bar" style="height:10px;margin-top:8px">
+          <div id="targetFill" class="progress-fill"></div>
+        </div>
       </div>
-      <div id="stockMsg" class="err"></div>
+
+      <div id="taskBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">📋 المهام</h3>
+          <span id="taskCountBadge" class="tag num"></span>
+        </div>
+        <div id="taskForm" class="hide" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--bd)">
+          <div class="section-sub" style="margin-top:0">إسناد مهمة جديدة</div>
+          <select id="taskRep" aria-label="اختر الموظف"></select>
+          <input id="taskTitle" placeholder="عنوان المهمة">
+          <textarea id="taskDesc" placeholder="تفاصيل إضافية (اختياري)" style="min-height:64px"></textarea>
+          <button id="addTaskBtn" type="button" class="sm">+ إضافة مهمة</button>
+          <div id="taskMsg" class="err"></div>
+        </div>
+        <div id="taskFilters" class="chips-scroll" role="tablist" aria-label="تصفية المهام">
+          <button type="button" class="pill-btn active" data-tf="all">الكل</button>
+          <button type="button" class="pill-btn" data-tf="open">الحالية</button>
+          <button type="button" class="pill-btn" data-tf="completed">المكتملة</button>
+        </div>
+        <div id="taskList"></div>
+      </div>
+
+      <div id="portfolioBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">🎯 خطة الزيارات</h3>
+          <button id="addPortCustBtn" type="button" class="sm ghost">+ إضافة عميل</button>
+        </div>
+        <div class="mu" style="margin-bottom:10px">
+          عملاء زيارتك الدورية. المتبقي:
+          <strong id="docLeft" class="num">6</strong> أطباء،
+          <strong id="pharmLeft" class="num">15</strong> صيدلية.
+        </div>
+        <div id="addPortForm" class="hide status-box" style="margin-bottom:12px">
+          <div class="section-sub" style="margin-top:0">إضافة عميل للخطة الشهرية</div>
+          <select id="portCustSelect" aria-label="اختر العميل"></select>
+          <select id="portCategory" aria-label="اختر الفئة">
+            <option value="A">الفئة A (هدف 4 زيارات شهرياً)</option>
+            <option value="B" selected>الفئة B (هدف زيارتين شهرياً)</option>
+            <option value="C">الفئة C (هدف زيارة شهرياً)</option>
+          </select>
+          <div class="oc-actions">
+            <button id="savePortBtn" type="button" class="sm grow">حفظ في الخطة</button>
+            <button id="cancelPortBtn" type="button" class="sm ghost">إلغاء</button>
+          </div>
+          <div id="portMsg" class="err"></div>
+        </div>
+        <div id="portfolioList"></div>
+      </div>
+
+      <div id="limitsBox" class="card hide">
+        <h3 class="card-title">⚙️ حدود خطة الزيارات</h3>
+        <div class="mu" style="margin:4px 0 10px">تحديد الحد الأقصى للأطباء والصيدليات لكل مندوب.</div>
+        <div class="r2">
+          <div>
+            <label for="setDocLimit" class="field-label">حد الأطباء</label>
+            <input id="setDocLimit" type="number" min="1" placeholder="6">
+          </div>
+          <div>
+            <label for="setPharmLimit" class="field-label">حد الصيدليات</label>
+            <input id="setPharmLimit" type="number" min="1" placeholder="15">
+          </div>
+        </div>
+        <button id="saveLimitsBtn" type="button" class="sm">حفظ الحدود</button>
+        <div id="limitsMsg" class="err"></div>
+      </div>
+
+      <div id="adminBox" class="card hide">
+        <h3 class="card-title" style="margin-bottom:10px">🛠 إدارة البيانات</h3>
+        <div id="adminTabs" class="chips-scroll" role="tablist">
+          <button type="button" class="pill-btn active" data-sec="products">المنتجات</button>
+          <button type="button" class="pill-btn" data-sec="customers">العملاء</button>
+          <button type="button" class="pill-btn" data-sec="areas">المناطق</button>
+          <button type="button" class="pill-btn" data-sec="whs">المذاخر</button>
+          <button type="button" class="pill-btn" data-sec="targets">الأهداف</button>
+          <button type="button" class="pill-btn" data-sec="library">المكتبة</button>
+        </div>
+        <div id="adminMsg" class="err"></div>
+        <div id="adminPane"></div>
+      </div>
+
+      <div id="repBox" class="card hide">
+        <h3 class="card-title" style="margin-bottom:10px">📍 الدوام والزيارات</h3>
+        <div id="shiftStatusBox" class="status-box">
+          <div id="shiftStatus" class="mu">لم تبدأ الدوام بعد.</div>
+          <div id="shiftInfo" class="mu num" style="margin-top:3px"></div>
+        </div>
+        <button id="startBtn" type="button">بدء الدوام وإرسال موقعي</button>
+        <button id="endBtn" type="button" class="danger hide">إنهاء الدوام</button>
+        <div id="shiftMsg" class="err"></div>
+
+        <div id="visitBox" class="visit-panel hide">
+          <div id="visitCur" class="visit-active-card hide">
+            <div class="mu" style="margin-bottom:2px">زيارة جارية الآن</div>
+            <div id="visitTitle" style="font-weight:700;font-size:15.5px"></div>
+            <div id="visitTimer" class="on num">00:00</div>
+            <div class="progress-bar" style="margin-bottom:10px">
+              <div id="visitProgress" class="progress-fill"></div>
+            </div>
+            <label for="visitOutcome" class="field-label">نتيجة الزيارة</label>
+            <select id="visitOutcome">
+              <option>تمت الزيارة</option>
+              <option>ناجحة (اهتمام / وصف)</option>
+              <option>غير موجود</option>
+              <option>تحتاج متابعة</option>
+            </select>
+            <textarea id="visitNotes" placeholder="ملاحظات الزيارة…" style="min-height:68px"></textarea>
+            <button id="visitOutBtn" type="button" class="danger">تسجيل خروج من الزيارة</button>
+          </div>
+          <div id="visitMsg" class="err"></div>
+          <div class="section-sub">زيارات هذا الدوام</div>
+          <div id="visitList"></div>
+        </div>
+      </div>
+
+      <div id="orderBox" class="card hide">
+        <h3 class="card-title" style="margin-bottom:10px">🛒 طلبية جديدة للمذخر</h3>
+        <label for="ordCust" class="field-label">الصيدلية</label>
+        <select id="ordCust"></select>
+        <label for="ordProd" class="field-label">المنتج</label>
+        <select id="ordProd"></select>
+        <label for="ordWh" class="field-label">المذخر</label>
+        <select id="ordWh"></select>
+        <div id="ordAvail" class="mu num" style="margin:-2px 0 8px"></div>
+        <div class="r3">
+          <div>
+            <label for="ordQty" class="field-label">الكمية</label>
+            <input id="ordQty" type="number" min="1" inputmode="numeric" placeholder="0">
+          </div>
+          <div>
+            <label for="ordBonus" class="field-label">بونص</label>
+            <input id="ordBonus" type="number" min="0" inputmode="numeric" placeholder="0">
+          </div>
+          <div>
+            <label for="ordDisc" class="field-label">خصم %</label>
+            <input id="ordDisc" type="number" min="0" max="100" step="0.5" inputmode="decimal" placeholder="0">
+          </div>
+        </div>
+        <button id="ordAdd" type="button" class="ghost">+ إضافة للسلة</button>
+        <div id="ordCart" style="margin-top:8px"></div>
+        <textarea id="ordNotes" placeholder="ملاحظات للمذخر (اختياري)" style="min-height:64px;margin-top:8px"></textarea>
+        <button id="ordSend" type="button" class="hide">إرسال الطلبية للمذخر</button>
+        <div id="ordMsg" class="err"></div>
+      </div>
+
+      <div id="myStockBox" class="card hide">
+        <h3 class="card-title">📦 المتوفر في المذاخر</h3>
+        <div id="myStock"></div>
+      </div>
+
+      <div id="myOrdersBox" class="card hide">
+        <h3 class="card-title">🧾 طلباتي</h3>
+        <div id="myOrders"></div>
+      </div>
+
+      <div id="whBox" class="card hide">
+        <h3 class="card-title">📥 طلبيات المذخر</h3>
+        <div id="whOrders"></div>
+        <div id="whMsg" class="err"></div>
+      </div>
+
+      <div id="repView" class="card hide">
+        <div class="row" style="border-bottom:1px solid var(--bd);padding-bottom:10px;margin-bottom:8px">
+          <button id="repBack" type="button" class="sm ghost">رجوع ▶</button>
+          <b id="repName" style="font-size:15.5px"></b>
+        </div>
+        <div id="repStatus" class="mu" style="margin-bottom:8px"></div>
+        <div id="repTiles" class="kp"></div>
+        <div class="chips" style="margin-bottom:10px">
+          <button id="tabUnv" type="button" class="pill-btn">غير المزارة</button>
+          <button id="tabRep" type="button" class="pill-btn">التقارير</button>
+          <button id="repRefresh" type="button" class="pill-btn">تحديث</button>
+        </div>
+        <div class="row" style="background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-sm);padding:6px 8px;margin-bottom:10px">
+          <button id="rmPrev" type="button" class="sm ghost">السابق ▶</button>
+          <b id="rmLabel"></b>
+          <button id="rmNext" type="button" class="sm ghost">◀ التالي</button>
+        </div>
+        <div id="repContent" style="margin-top:8px"></div>
+        <div id="repMsg" class="err"></div>
+      </div>
+
+      <div id="teamBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">👥 المندوبون</h3>
+          <span id="teamSummaryBadge" class="tag num"></span>
+        </div>
+        <div id="teamStats"></div>
+      </div>
+
+      <div id="orgBox" class="card hide">
+        <h3 class="card-title">🏢 الهيكل الإداري</h3>
+        <div id="orgTree"></div>
+        <div id="orgMsg" class="err"></div>
+      </div>
+
+      <div id="mapBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">🗺 الخريطة الحية</h3>
+          <button id="fitBtn" type="button" class="sm ghost">عرض الجميع</button>
+        </div>
+        <div id="map"></div>
+        <div id="teamList"></div>
+        <div id="teamMsg" class="err"></div>
+      </div>
+
+      <div id="offBox" class="card hide">
+        <h3 class="card-title">🧾 آخر الطلبيات</h3>
+        <div id="offOrders"></div>
+      </div>
+
+      <div id="stockBox" class="card hide">
+        <h3 class="card-title">📦 المخزون</h3>
+        <div id="stockList"></div>
+        <hr class="divider">
+        <label for="stWh" class="field-label">المذخر</label>
+        <select id="stWh"></select>
+        <div id="rcForm">
+          <div class="section-sub">استلام بضاعة جديدة</div>
+          <label for="rcProd" class="field-label">المنتج</label>
+          <select id="rcProd"></select>
+          <input id="rcBatch" placeholder="رقم التشغيلة">
+          <div class="r2">
+            <div>
+              <label for="rcExp" class="field-label">تاريخ الانتهاء</label>
+              <input id="rcExp" type="date">
+            </div>
+            <div>
+              <label for="rcQty" class="field-label">الكمية</label>
+              <input id="rcQty" type="number" min="1" inputmode="numeric" placeholder="الكمية">
+            </div>
+          </div>
+          <button id="rcBtn" type="button">تسجيل الاستلام</button>
+        </div>
+        <div id="stockMsg" class="err"></div>
+      </div>
+
+      <div id="monthBox" class="card hide">
+        <h3 class="card-title">📊 تقرير الشهر</h3>
+        <div class="row" style="background:var(--bg);border:1px solid var(--bd);border-radius:var(--r-sm);padding:6px 8px;margin-bottom:10px">
+          <button id="mPrev" type="button" class="sm ghost">السابق ▶</button>
+          <b id="mLabel"></b>
+          <button id="mNext" type="button" class="sm ghost">◀ التالي</button>
+        </div>
+        <div id="monthRows"></div>
+      </div>
+
+      <div id="custBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">🏥 العملاء</h3>
+          <span id="custCountBadge" class="tag num"></span>
+        </div>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input id="custSearch" type="search" placeholder="ابحث باسم العميل أو المنطقة…">
+        </div>
+        <div id="custKindFilters" class="chips-scroll" role="tablist" aria-label="تصفية نوع العميل">
+          <button type="button" class="pill-btn active" data-ck="all">الكل</button>
+          <button type="button" class="pill-btn" data-ck="doctor">أطباء</button>
+          <button type="button" class="pill-btn" data-ck="pharmacy">صيدليات</button>
+          <button type="button" class="pill-btn" data-ck="clinic">عيادات</button>
+          <button type="button" class="pill-btn" data-ck="hospital">مستشفيات</button>
+        </div>
+        <div id="customers"></div>
+      </div>
+
+      <div id="reportBox" class="card hide">
+        <h3 class="card-title">📝 التقرير اليومي</h3>
+        <label for="repSales" class="field-label">ملخص المبيعات</label>
+        <textarea id="repSales" placeholder="أبرز المبيعات والطلبيات اليوم…"></textarea>
+        <label for="repMarket" class="field-label">ملاحظات السوق</label>
+        <textarea id="repMarket" placeholder="حالة السوق وتوفر الأصناف…"></textarea>
+        <label for="repComp" class="field-label">المنافسون</label>
+        <textarea id="repComp" placeholder="أنشطة المنافسين والعروض…"></textarea>
+        <button id="reportBtn" type="button">إرسال التقرير</button>
+        <div id="reportMsg" class="mu"></div>
+      </div>
+
+      <div id="libraryBox" class="card hide">
+        <h3 class="card-title">📚 المكتبة العلمية</h3>
+        <div id="libList"></div>
+      </div>
+
+      <div id="alertBox" class="card hide">
+        <div class="card-header">
+          <h3 class="card-title">🔔 التنبيهات</h3>
+          <button id="markAlertsBtn" type="button" class="sm ghost">تحديد كمقروء</button>
+        </div>
+        <div id="alertList"></div>
+      </div>
+
+      <div id="acctBox" class="card hide">
+        <h3 class="card-title">👤 حسابي والإعدادات</h3>
+        <div class="setting-row">
+          <span>المظهر</span>
+          <select id="themeSelect" aria-label="اختيار المظهر">
+            <option value="system">تلقائي (النظام)</option>
+            <option value="light">فاتح</option>
+            <option value="dark">داكن</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span>الإصدار</span>
+          <span class="mu num">MedRep v0.32</span>
+        </div>
+        <button id="installAppBtn" type="button" class="ghost hide" style="margin-top:12px">📲 تثبيت التطبيق على الجهاز</button>
+        <button id="logoutBtn" type="button" class="soft-danger" style="margin-top:10px">تسجيل الخروج</button>
+        <div id="appErr" class="err"></div>
+      </div>
+
+      <nav id="tabbar" class="hide" aria-label="التنقل الرئيسي"></nav>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <div id="confirmModal" class="modal-backdrop hide" role="dialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMessage">
+    <div class="modal-card">
+      <h3 id="confirmTitle">تأكيد</h3>
+      <p id="confirmMessage"></p>
+      <div class="modal-actions">
+        <button id="confirmOkBtn" type="button">تأكيد</button>
+        <button id="confirmCancelBtn" type="button" class="ghost">إلغاء</button>
+      </div>
     </div>
-    <div id="monthBox" class="card hide">
-      <h3>تقرير الشهر</h3>
-      <div class="row"><button id="mPrev" class="sm ghost">السابق ▶</button><b id="mLabel"></b><button id="mNext" class="sm ghost">◀ التالي</button></div>
-      <div id="monthRows"></div>
-    </div>
-    <div id="custBox" class="card hide"><h3>العملاء</h3><div id="customers"></div></div>
-    <div id="reportBox" class="card hide">
-      <h3>التقرير اليومي</h3>
-      <textarea id="repSales" placeholder="ملخص المبيعات"></textarea>
-      <textarea id="repMarket" placeholder="ملاحظات السوق"></textarea>
-      <textarea id="repComp" placeholder="المنافسون"></textarea>
-      <button id="reportBtn">إرسال التقرير</button>
-      <div id="reportMsg" class="mu"></div>
-    </div>
-    <div id="libraryBox" class="card hide">
-      <h3>📚 المكتبة العلمية</h3>
-      <div id="libList"></div>
-    </div>
-    <div id="alertBox" class="card hide"><h3>🔔 التنبيهات</h3><div id="alertList"></div></div>
-    <div id="acctBox" class="card hide"><h3>حسابي</h3><div class="mu" style="margin-bottom:10px">MedRep v0.31</div></div>
-    <button id="logoutBtn" class="ghost">تسجيل الخروج</button>
-    <div id="appErr" class="err"></div>
-    <nav id="tabbar" class="hide"></nav>
-  </section>
-</main>
-<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script>
-const SUPABASE_URL = "https://zpinhwxuwfacfjilkmbc.supabase.co";
-const SUPABASE_KEY = "sb_publishable_Yq7HDbzmQAho626JlO9TQQ_gCVE6RvX";
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  </div>
 
-const $ = (id) => document.getElementById(id);
-const ROLES = {admin:"مدير المكتب", supervisor:"مشرف", team_leader:"قائد فريق", rep:"مندوب", office:"موظف مكتب", warehouse:"موظف مذخر"};
-const KINDS = {pharmacy:"صيدلية", doctor:"طبيب", clinic:"عيادة", hospital:"مستشفى"};
-const PING_EVERY_MS = 20000;
-
-const state = { user:null, role:null, shift:null, watchId:null, lastPing:0, pings:0, wake:null, timer:null,
-                customers:[], visits:[], visit:null, report:null, _sid:undefined, tab:null, tabs:[], repMode:false, alerts:[], unseen:0, newOrders:0, prevSeen:0, mapFitted:false, portfolio:[], limits:{doc:6, pharm:15}, targetHasData:false };
-
-const fmtTime = (iso) => new Date(iso).toLocaleTimeString("ar-IQ", {hour:"2-digit", minute:"2-digit"});
-const todayIQ = () => new Date().toLocaleDateString("en-CA", { timeZone:"Asia/Baghdad" });
-const fmtDT = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day:"numeric", month:"numeric" }) + " " + fmtTime(iso);
-const show = (id, on) => $(id).classList.toggle("hide", !on);
-const fmtMoney = (n) => Number(n || 0).toLocaleString("en-US") + " د.ع";
-function actionBtn(label, cls, fn){ const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; }
-
-// ===== Login =====
-$("loginBtn").onclick = async () => {
-  $("loginErr").textContent = "";
-  const { error } = await db.auth.signInWithPassword({ email: $("email").value.trim(), password: $("password").value });
-  if (error) { $("loginErr").textContent = "تعذر الدخول: " + error.message; return; }
-  showApp();
-};
-$("logoutBtn").onclick = async () => {
-  stopTracking(); stopPolling(); await db.auth.signOut();
-  state.shift = null; state.visit = null; state.visits = []; state._sid = undefined;
-  show("tabbar", false); state.tab = null; state.repMode = false;
-  showLogin();
-};
-function showLogin(){ $("appBox").classList.add("hide"); $("loginBox").classList.remove("hide"); }
-
-async function showApp(){
-  $("loginBox").classList.add("hide"); $("appBox").classList.remove("hide"); $("appErr").textContent = "";
-  const { data: { user } } = await db.auth.getUser(); state.user = user;
-  const me = await db.from("profiles").select("full_name, role, location_id, org_id, organizations(name)").eq("id", user.id).single();
-  if (me.error && me.error.code === "PGRST116") { await db.auth.signOut(); showLogin(); $("loginErr").textContent = "الحساب غير مفعّل."; return; }
-  if (me.error) { $("appErr").textContent = "خطأ: " + me.error.message; return; }
-  state.role = me.data.role; state.myLoc = me.data.location_id;
-  
-  const orgInfo = await db.from("organizations").select("doctor_limit, pharmacy_limit").eq("id", me.data.org_id).single();
-  if (orgInfo.data) {
-    state.limits.doc = orgInfo.data.doctor_limit || 6;
-    state.limits.pharm = orgInfo.data.pharmacy_limit || 15;
-    $("setDocLimit").value = state.limits.doc;
-    $("setPharmLimit").value = state.limits.pharm;
-  }
-
-  $("who").textContent = me.data.full_name + " – " + (ROLES[me.data.role] || me.data.role);
-  $("orgName").textContent = me.data.organizations ? me.data.organizations.name : "";
-  if (state.role === "rep") { $("repBox").classList.remove("hide"); $("reportBox").classList.remove("hide"); await loadOpenShift(); await loadReport(); }
-  else { $("repBox").classList.add("hide"); $("reportBox").classList.add("hide"); }
-  await loadCustomers(); await setupRole();
-}
-
-async function loadCustomers(){
-  const cs = await db.from("customers").select("id, name, kind, territory_id, territories(name, provinces(name))").order("name");
-  if (cs.error) { $("appErr").textContent = "خطأ في العملاء: " + cs.error.message; return; }
-  state.customers = cs.data; fillOrderCustomers(); renderCustomers();
-}
-function renderCustomers(){
-  const box = $("customers"); box.textContent = "";
-  if (!state.customers.length) { box.textContent = "لا يوجد عملاء."; return; }
-  const canVisit = state.role === "rep" && state.shift && !state.visit;
-  const order = { doctor:0, clinic:1, hospital:2, pharmacy:3 };
-  [...state.customers].sort((x, y) => (order[x.kind] ?? 9) - (order[y.kind] ?? 9)).forEach((c) => {
-    const row = document.createElement("div"); row.className = "row";
-    const a = document.createElement("span"); a.textContent = c.name;
-    const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = KINDS[c.kind] || c.kind;
-    a.append(" ", tag); row.append(a);
-    if (canVisit) { const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "تسجيل دخول"; btn.onclick = () => checkIn(c); row.append(btn); }
-    else { const m = document.createElement("span"); m.className = "mu"; const t = c.territories; m.textContent = t ? (t.provinces ? t.provinces.name + " – " : "") + t.name : ""; row.append(m); }
-    box.append(row);
-  });
-}
-
-// ===== Shift / Location =====
-function setMsg(t){ $("shiftMsg").textContent = t || ""; }
-function getPos(){ 
-  return new Promise((resolve, reject) => { 
-    if (!navigator.geolocation) return reject(new Error("المتصفح لا يدعم تحديد الموقع")); 
-    navigator.geolocation.getCurrentPosition(
-      resolve, 
-      (err) => {
-        navigator.geolocation.getCurrentPosition(
-          resolve,
-          (err2) => reject(new Error("تعذر تحديد الموقع. تأكد من فتح الـ GPS والسماح للمتصفح.")),
-          { enableHighAccuracy:false, timeout:10000, maximumAge:60000 }
-        );
-      }, 
-      { enableHighAccuracy:true, timeout:10000, maximumAge:10000 }
-    ); 
-  }); 
-}
-async function loadOpenShift(){ const r = await db.from("shifts").select("id, started_at").eq("rep_id", state.user.id).is("ended_at", null).maybeSingle(); if (r.error) { setMsg("خطأ: " + r.error.message); return; } state.shift = r.data; if (state.shift) startTracking(); renderShift(); }
-$("startBtn").onclick = async () => {
-  setMsg("جارٍ تحديد موقعك…"); let pos;
-  try { pos = await getPos(); } catch (e) { setMsg("تعذر تحديد الموقع. (" + e.message + ")"); return; }
-  const r = await db.from("shifts").insert({ rep_id: state.user.id, start_lat: pos.coords.latitude, start_lng: pos.coords.longitude }).select("id, started_at").single();
-  if (r.error) { setMsg("تعذر بدء الدوام: " + r.error.message); return; }
-  state.shift = r.data; state.pings = 0; await sendPing(pos); startTracking(); setMsg(""); renderShift();
-};
-$("endBtn").onclick = async () => {
-  if (state.visit) { setMsg("أنهِ الزيارة الحالية أولاً."); return; }
-  if (!confirm("هل تريد إنهاء الدوام؟")) return;
-  let lat = null, lng = null; try { const p = await getPos(); lat = p.coords.latitude; lng = p.coords.longitude; } catch (e) {}
-  const r = await db.from("shifts").update({ ended_at: new Date().toISOString(), end_lat: lat, end_lng: lng }).eq("id", state.shift.id);
-  if (r.error) { setMsg("تعذر: " + r.error.message); return; }
-  stopTracking(); state.shift = null; setMsg(""); renderShift();
-};
-async function sendPing(pos){
-  const r = await db.from("location_pings").insert({ shift_id: state.shift.id, rep_id: state.user.id, lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy_m: pos.coords.accuracy });
-  if (r.error) { setMsg("تعذر إرسال الموقع: " + r.error.message); return; }
-  state.pings++; state.lastPing = Date.now(); setMsg(""); renderShift();
-}
-function startTracking(){
-  if (state.watchId !== null) return;
-  state.watchId = navigator.geolocation.watchPosition((p) => { if (Date.now() - state.lastPing >= PING_EVERY_MS) sendPing(p); }, (e) => setMsg("انقطع الموقع: " + e.message), { enableHighAccuracy:true, maximumAge:10000, timeout:30000 });
-  keepAwake(); state.timer = setInterval(() => { renderShift(); renderVisit(); }, 30000);
-}
-function stopTracking(){
-  if (state.watchId !== null) { navigator.geolocation.clearWatch(state.watchId); state.watchId = null; }
-  if (state.timer) { clearInterval(state.timer); state.timer = null; }
-  if (state.wake) { try { state.wake.release(); } catch (e) {} state.wake = null; }
-}
-async function keepAwake(){ try { state.wake = await navigator.wakeLock.request("screen"); } catch (e) {} }
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && state.shift) keepAwake(); });
-function renderShift(){
-  const sid = state.shift ? state.shift.id : null;
-  if (sid !== state._sid) { state._sid = sid; loadVisits(); }
-  const s = state.shift; $("startBtn").classList.toggle("hide", !!s); $("endBtn").classList.toggle("hide", !s);
-  if (!s) { $("shiftStatus").className = "mu"; $("shiftStatus").textContent = "لم تبدأ الدوام بعد."; $("shiftInfo").textContent = ""; return; }
-  const mins = Math.max(0, Math.round((Date.now() - new Date(s.started_at)) / 60000));
-  $("shiftStatus").className = "on"; $("shiftStatus").textContent = "● الدوام جارٍ (منذ " + mins + " دقيقة)";
-  $("shiftInfo").textContent = "نقاط الموقع: " + state.pings + (state.lastPing ? " · آخر إرسال " + fmtTime(new Date(state.lastPing).toISOString()) : "");
-}
-
-// ===== Visits =====
-const TARGET_MIN = { doctor: 10 };
-function setVMsg(t){ $("visitMsg").textContent = t || ""; }
-async function loadVisits(){
-  if (!state.shift) { state.visit = null; state.visits = []; renderVisit(); return; }
-  const r = await db.from("visits").select("id, check_in, check_out, outcome, notes, customers(name, kind)").eq("shift_id", state.shift.id).order("check_in", { ascending:false });
-  if (r.error) { setVMsg("خطأ: " + r.error.message); return; }
-  state.visits = r.data; state.visit = r.data.find((v) => !v.check_out) || null; renderVisit();
-}
-async function checkIn(c){
-  setVMsg("جارٍ تحديد موقعك…"); let pos;
-  try { pos = await getPos(); } catch (e) { setVMsg("تعذر الموقع. (" + e.message + ")"); return; }
-  const r = await db.from("visits").insert({ shift_id: state.shift.id, rep_id: state.user.id, customer_id: c.id, check_in_lat: pos.coords.latitude, check_in_lng: pos.coords.longitude });
-  if (r.error) { setVMsg("تعذر الدخول: " + r.error.message); return; }
-  setVMsg(""); await loadVisits();
-}
-$("visitOutBtn").onclick = async () => {
-  if (!state.visit) return;
-  const r = await db.from("visits").update({ check_out: new Date().toISOString(), outcome: $("visitOutcome").value, notes: $("visitNotes").value.trim() || null }).eq("id", state.visit.id);
-  if (r.error) { setVMsg("تعذر الخروج: " + r.error.message); return; }
-  $("visitNotes").value = ""; setVMsg(""); await loadVisits();
-};
-function fmtMS(sec){ return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); }
-function tickVisit(){
-  const v = state.visit; if (!v || !v.customers) return;
-  const el = Math.max(0, Math.floor((Date.now() - new Date(v.check_in)) / 1000));
-  const target = TARGET_MIN[v.customers.kind]; const t = $("visitTimer");
-  if (target) { const left = target * 60 - el; if (left >= 0) { t.textContent = "⏳ المتبقي " + fmtMS(left); t.className = left <= 60 ? "warn" : "on"; } else { t.textContent = "⚠ تجاوزت الوقت بـ " + fmtMS(-left); t.className = "err"; } }
-  else { t.textContent = "⏱ المدة " + fmtMS(el); t.className = "on"; }
-}
-setInterval(tickVisit, 1000);
-function renderVisit(){
-  const v = state.visit; $("visitBox").classList.toggle("hide", !state.shift); $("visitCur").classList.toggle("hide", !v);
-  if (v && v.customers) { $("visitTitle").textContent = (KINDS[v.customers.kind] || "") + ": " + v.customers.name; tickVisit(); }
-  const list = $("visitList"); list.textContent = "";
-  state.visits.filter((x) => x.check_out && x.customers).forEach((x) => {
-    const row = document.createElement("div"); row.className = "row";
-    const a = document.createElement("span"); a.textContent = x.customers.name + " – " + (x.outcome || "");
-    const m = Math.max(1, Math.round((new Date(x.check_out) - new Date(x.check_in)) / 60000));
-    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtTime(x.check_in) + " · " + m + " د";
-    row.append(a, b); list.append(row);
-  });
-  renderCustomers();
-}
-
-// ===== Daily Report =====
-async function loadReport(){
-  const r = await db.from("daily_reports").select("id, sales_summary, market_notes, competitor_notes").eq("rep_id", state.user.id).eq("report_date", todayIQ()).maybeSingle();
-  if (r.error) { $("reportMsg").textContent = "خطأ: " + r.error.message; return; }
-  state.report = r.data;
-  if (r.data) { $("repSales").value = r.data.sales_summary || ""; $("repMarket").value = r.data.market_notes || ""; $("repComp").value = r.data.competitor_notes || ""; $("reportMsg").textContent = "تقرير اليوم مرسل."; }
-}
-$("reportBtn").onclick = async () => {
-  const body = { sales_summary: $("repSales").value.trim(), market_notes: $("repMarket").value.trim(), competitor_notes: $("repComp").value.trim() };
-  const r = state.report ? await db.from("daily_reports").update(body).eq("id", state.report.id) : await db.from("daily_reports").insert({ rep_id: state.user.id, ...body });
-  if (r.error) { $("reportMsg").textContent = "خطأ: " + r.error.message; return; }
-  await loadReport(); $("reportMsg").textContent = "تم الإرسال ✓";
-};
-
-// ===== Portfolio / Limits =====
-$("saveLimitsBtn").onclick = async () => {
-  const doc = parseInt($("setDocLimit").value, 10);
-  const pharm = parseInt($("setPharmLimit").value, 10);
-  if (!doc || !pharm || doc < 1 || pharm < 1) { $("limitsMsg").className = "err"; $("limitsMsg").textContent = "أدخل أرقاماً صحيحة أكبر من صفر."; return; }
-  $("saveLimitsBtn").disabled = true; $("limitsMsg").className = "mu"; $("limitsMsg").textContent = "جارٍ الحفظ…";
-  const r = await db.rpc("set_portfolio_limits", { p_doc: doc, p_pharm: pharm });
-  $("saveLimitsBtn").disabled = false;
-  if (r.error) { $("limitsMsg").className = "err"; $("limitsMsg").textContent = "خطأ: " + r.error.message; return; }
-  $("limitsMsg").className = "on"; $("limitsMsg").textContent = "تم حفظ الحدود ✓";
-  state.limits = { doc, pharm };
-  if (state.role === "rep") loadPortfolio();
-};
-
-async function loadPortfolio() {
-  if (state.role !== "rep") return;
-  const repId = state.user.id;
-  const start = new Date(); start.setDate(1); start.setHours(0,0,0,0);
-  const end = new Date(start); end.setMonth(end.getMonth() + 1);
-  const [port, vis] = await Promise.all([
-    db.from('rep_customers').select('customer_id, category, target_visits, customers(name, kind)').eq('rep_id', repId),
-    db.from('visits').select('customer_id').eq('rep_id', repId).not('check_out', 'is', null).gte('check_in', start.toISOString()).lt('check_in', end.toISOString())
-  ]);
-  if (port.error) { $("portfolioList").textContent = "خطأ: " + port.error.message; return; }
-  const visitsMap = {};
-  if (vis.data) vis.data.forEach(v => { visitsMap[v.customer_id] = (visitsMap[v.customer_id] || 0) + 1; });
-  state.portfolio = port.data.map(p => ({ ...p, visits_made: visitsMap[p.customer_id] || 0 }));
-  renderPortfolio();
-}
-
-function renderPortfolio() {
-  const box = $("portfolioList"); box.textContent = "";
-  let docs = 0, pharms = 0;
-  if (!state.portfolio.length) { box.textContent = "لم تقم بإضافة أي عميل لخطتك بعد."; } 
-  else {
-    state.portfolio.forEach(p => {
-      const isDoc = p.customers.kind !== 'pharmacy';
-      if (isDoc) docs++; else pharms++;
-      const c = document.createElement("div"); c.className = "oc";
-      const head = document.createElement("div"); head.className = "row";
-      const title = document.createElement("b"); title.textContent = p.customers.name + ` (${p.category})`;
-      const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = KINDS[p.customers.kind];
-      head.append(title, tag); c.append(head);
-      const progressText = document.createElement("div"); progressText.className = "mu"; progressText.style.marginTop = "6px";
-      progressText.textContent = `الزيارات المكتملة: ${p.visits_made} من أصل ${p.target_visits}`;
-      c.append(progressText);
-      const bar = document.createElement("div"); bar.className = "progress-bar";
-      const fill = document.createElement("div"); fill.className = "progress-fill";
-      const pct = Math.min(100, (p.visits_made / p.target_visits) * 100);
-      fill.style.width = pct + "%"; if (p.visits_made >= p.target_visits) fill.style.background = "var(--ok)";
-      bar.append(fill); c.append(bar);
-      const delBtn = document.createElement("button"); delBtn.className = "sm danger"; delBtn.style.marginTop = "8px"; delBtn.textContent = "إزالة من الخطة";
-      delBtn.onclick = async () => {
-        if (!confirm("هل تريد إزالة هذا العميل من خطتك؟")) return;
-        await db.from("rep_customers").delete().eq("rep_id", state.user.id).eq("customer_id", p.customer_id);
-        loadPortfolio();
-      };
-      c.append(delBtn); box.append(c);
-    });
-  }
-  $("docLeft").textContent = Math.max(0, state.limits.doc - docs);
-  $("pharmLeft").textContent = Math.max(0, state.limits.pharm - pharms);
-  const sel = $("portCustSelect"); sel.textContent = "";
-  const inPort = new Set(state.portfolio.map(p => p.customer_id));
-  state.customers.filter(c => !inPort.has(c.id)).forEach(c => {
-    const o = document.createElement("option"); o.value = c.id; o.textContent = c.name + ` (${KINDS[c.kind]})`; sel.append(o);
-  });
-  $("savePortBtn").disabled = (docs >= state.limits.doc && pharms >= state.limits.pharm);
-}
-
-$("addPortCustBtn").onclick = () => $("addPortForm").classList.remove("hide");
-$("cancelPortBtn").onclick = () => $("addPortForm").classList.add("hide");
-$("savePortBtn").onclick = async () => {
-  const cid = $("portCustSelect").value, cat = $("portCategory").value;
-  if (!cid) return;
-  const cust = state.customers.find(c => c.id === cid);
-  const isDoc = cust.kind !== 'pharmacy';
-  const inPort = state.portfolio.filter(p => p.customers.kind !== 'pharmacy').length;
-  if (isDoc && inPort >= state.limits.doc) { $("portMsg").textContent = "وصلت للحد الأقصى للأطباء (" + state.limits.doc + ")."; return; }
-  if (!isDoc && (state.portfolio.length - inPort) >= state.limits.pharm) { $("portMsg").textContent = "وصلت للحد الأقصى للصيدليات (" + state.limits.pharm + ")."; return; }
-  let target = 2; if (cat === 'A') target = 4; if (cat === 'C') target = 1;
-  const orgId = (await db.from('profiles').select('org_id').eq('id', state.user.id).single()).data.org_id;
-  $("savePortBtn").disabled = true; $("portMsg").textContent = "جارٍ الإضافة…";
-  const r = await db.from("rep_customers").insert({ org_id: orgId, rep_id: state.user.id, customer_id: cid, category: cat, target_visits: target });
-  $("savePortBtn").disabled = false;
-  if (r.error) { $("portMsg").textContent = "خطأ: " + r.error.message; return; }
-  $("portMsg").textContent = ""; $("addPortForm").classList.add("hide");
-  loadPortfolio();
-};
-
-// ===== Sales Targets =====
-async function loadTarget() {
-  if (state.role !== "rep") return;
-  const month = todayIQ().slice(0, 7) + "-01";
-  const [tgt, sales] = await Promise.all([
-    db.from("sales_targets").select("target_amount").eq("rep_id", state.user.id).eq("month", month).maybeSingle(),
-    db.from("orders").select("total").eq("rep_id", state.user.id).neq("status", "cancelled").gte("created_at", month + "T00:00:00+03:00")
-  ]);
-  const box = $("targetBox");
-  if (tgt.error) { state.targetHasData = false; box.classList.add("hide"); return; }
-  if (!tgt.data || !tgt.data.target_amount) { state.targetHasData = false; box.classList.add("hide"); return; }
-  state.targetHasData = true;
-  box.classList.remove("hide");
-  const target = Number(tgt.data.target_amount);
-  const achieved = (sales.data || []).reduce((a, o) => a + Number(o.total || 0), 0);
-  const pct = Math.min(100, Math.round((achieved / target) * 100));
-  $("targetInfo").innerHTML = `<div class="row"><span>الهدف</span><b>${fmtMoney(target)}</b></div><div class="row"><span>المُنجز</span><b class="${achieved >= target ? 'on' : ''}">${fmtMoney(achieved)}</b></div>`;
-  $("targetFill").style.width = pct + "%";
-  $("targetFill").style.background = achieved >= target ? "var(--ok)" : "var(--pr)";
-  $("targetPct").textContent = `التقدم: ${pct}%`;
-}
-
-// ===== Orders =====
-const STATUS = { new:"جديدة", preparing:"قيد التجهيز", released:"تم التخريج", delivered:"مسلّمة", cancelled:"ملغاة" };
-const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (ch) => { const r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); }));
-const ORDER_SEL = "id, order_no, status, total, notes, created_at, rep_id, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, unit_price, products(name))";
-const MANAGER_ROLES = ["admin", "office", "supervisor", "team_leader"];
-let pollId = null;
-state.cart = []; state.clientId = null; state.names = {}; state.avail = null; state.products = [];
-
-function orderCard(o, title, sub){
-  const c = document.createElement("div"); c.className = "oc";
-  const head = document.createElement("div"); head.className = "row";
-  const t = document.createElement("b"); t.textContent = title;
-  const st = document.createElement("span"); st.className = "st s-" + o.status; st.textContent = STATUS[o.status] || o.status;
-  head.append(t, st); c.append(head);
-  const m = document.createElement("div"); m.className = "mu"; m.textContent = (sub ? sub + " · " : "") + (state.whNames[o.warehouse_id] ? "المذخر: " + state.whNames[o.warehouse_id] + " · " : "") + fmtDT(o.created_at); c.append(m);
-  (o.order_items || []).forEach((i) => {
-    const d = document.createElement("div"); d.className = "oi";
-    d.textContent = (i.products ? i.products.name : "") + " ×" + i.qty + (i.bonus_qty > 0 ? " + بونص " + i.bonus_qty : "") + (Number(i.discount_pct) > 0 ? " · خصم " + Number(i.discount_pct) + "%" : " · بدون خصم");
-    c.append(d);
-  });
-  const tot = document.createElement("div"); tot.style.fontWeight = "700"; tot.style.marginTop = "4px"; tot.textContent = "الإجمالي: " + fmtMoney(o.total); c.append(tot);
-  if (o.notes) { const n = document.createElement("div"); n.className = "mu"; n.textContent = "ملاحظات: " + o.notes; c.append(n); }
-  return c;
-}
-
-const setOMsg = (t) => { $("ordMsg").className = "err"; $("ordMsg").textContent = t || ""; };
-state.availRows = []; state.whNames = {}; state.cartWh = null;
-const availOf = (wh, prod) => { const r = state.availRows.find((x) => x.warehouse_id === wh && x.product_id === prod); return r ? r.available : 0; };
-
-async function loadOrderForm(){
-  const p = await db.from("products").select("id, name, unit_price").eq("is_active", true).order("name");
-  if (p.error) { setOMsg("خطأ: " + p.error.message); return; }
-  state.products = p.data; const sel = $("ordProd"); sel.textContent = "";
-  p.data.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.name + " – " + fmtMoney(x.unit_price); sel.append(o); });
-  await refreshAvail(); renderCart();
-}
-async function refreshAvail(){
-  const a = await db.rpc("warehouse_availability");
-  if (a.error) { $("ordAvail").className = "err"; $("ordAvail").textContent = "خطأ: " + a.error.message; return; }
-  state.availRows = a.data; state.whNames = {}; a.data.forEach((r) => { state.whNames[r.warehouse_id] = r.warehouse_name; });
-  fillWarehouses(); renderAvailCard(); showAvail();
-}
-function fillWarehouses(){
-  const sel = $("ordWh"), pid = $("ordProd").value;
-  const ids = Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b]));
-  const sig = JSON.stringify(ids.map((id) => [id, availOf(id, pid)]));
-  if (sel.dataset.sig === sig) return; sel.dataset.sig = sig;
-  const keep = sel.value; sel.textContent = "";
-  ids.forEach((id) => { const o = document.createElement("option"); o.value = id; o.textContent = "المذخر: " + state.whNames[id] + " – المتوفر " + availOf(id, pid); sel.append(o); });
-  if (keep && ids.includes(keep)) sel.value = keep;
-}
-function renderAvailCard(){
-  const box = $("myStock"); box.textContent = "";
-  if (!state.availRows.length) { box.textContent = "لا توجد مذاخر."; return; }
-  state.products.forEach((p) => {
-    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "8px 0 2px"; t.textContent = p.name; box.append(t);
-    Object.keys(state.whNames).sort((a, b) => state.whNames[a].localeCompare(state.whNames[b])).forEach((id) => {
-      const n = availOf(id, p.id); const row = document.createElement("div"); row.className = "row";
-      const a = document.createElement("span"); a.className = "mu"; a.textContent = state.whNames[id];
-      const b = document.createElement("b"); if (n <= 0) b.className = "err"; b.textContent = n;
-      row.append(a, b); box.append(row);
-    });
-  });
-}
-function showAvail(){
-  const wh = $("ordWh").value, e = $("ordAvail"); if (!wh) { e.textContent = ""; return; }
-  const n = availOf(wh, $("ordProd").value); e.className = n > 0 ? "mu" : "err"; e.textContent = "المتوفر: " + n;
-}
-$("ordProd").onchange = () => { fillWarehouses(); showAvail(); };
-$("ordWh").onchange = () => {
-  const v = $("ordWh").value;
-  if (state.cart.length && state.cartWh && v !== state.cartWh) {
-    if (!confirm("تغيير المذخر يفرغ السلة. متابعة؟")) { $("ordWh").value = state.cartWh; return; }
-    state.cart = []; state.clientId = null; state.cartWh = null; renderCart();
-  }
-  showAvail();
-};
-function fillOrderCustomers(){
-  if (state.role !== "rep") return;
-  const sel = $("ordCust"), keep = sel.value; sel.textContent = "";
-  state.customers.filter((c) => c.kind === "pharmacy").forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = "صيدلية: " + c.name; sel.append(o); });
-  if (keep) sel.value = keep;
-}
-$("ordAdd").onclick = () => {
-  const id = $("ordProd").value, wh = $("ordWh").value, p = state.products.find((x) => x.id === id);
-  const qty = parseInt($("ordQty").value, 10), bonus = parseInt($("ordBonus").value, 10) || 0, disc = parseFloat($("ordDisc").value) || 0;
-  if (!wh) { setOMsg("اختر المذخر."); return; }
-  if (!p || !(qty >= 1)) { setOMsg("اكتب الكمية."); return; }
-  if (bonus < 0 || disc < 0 || disc > 100) { setOMsg("بونص/خصم غير صحيح."); return; }
-  if (state.cart.length && state.cartWh !== wh) { setOMsg("السلة مرتبطة بمذخر آخر."); return; }
-  const inCart = state.cart.filter((i) => i.product_id === id).reduce((a, i) => a + i.qty + i.bonus, 0);
-  const av = availOf(wh, id);
-  if (inCart + qty + bonus > av) { setOMsg("المتوفر " + av + " فقط."); return; }
-  state.cart.push({ product_id:id, name:p.name, price:Number(p.unit_price), qty, bonus, disc });
-  state.cartWh = wh; state.clientId = null; $("ordQty").value = ""; $("ordBonus").value = ""; $("ordDisc").value = ""; setOMsg(""); renderCart();
-};
-const lineTotal = (i) => i.price * i.qty * (1 - i.disc / 100);
-function renderCart(){
-  const box = $("ordCart"); box.textContent = "";
-  if (state.cart.length) { const h = document.createElement("div"); h.className = "mu"; h.textContent = "ستُرسل إلى: " + (state.whNames[state.cartWh] || "المذخر"); box.append(h); }
-  state.cart.forEach((i, k) => {
-    const row = document.createElement("div"); row.className = "row";
-    const a = document.createElement("span"); a.textContent = i.name + " ×" + i.qty + (i.bonus ? " + " + i.bonus : "") + (i.disc ? " · خصم " + i.disc + "%" : "");
-    const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtMoney(lineTotal(i)) + " ";
-    const x = actionBtn("✕", "sm ghost", () => { state.cart.splice(k, 1); state.clientId = null; if (!state.cart.length) state.cartWh = null; renderCart(); });
-    b.append(x); row.append(a, b); box.append(row);
-  });
-  if (state.cart.length) { const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "6px 0"; t.textContent = "الإجمالي: " + fmtMoney(state.cart.reduce((a, i) => a + lineTotal(i), 0)); box.append(t); }
-  show("ordSend", state.cart.length > 0);
-}
-$("ordSend").onclick = async () => {
-  if (!state.cart.length) return;
-  if (!$("ordCust").value) { setOMsg("اختر الصيدلية."); return; }
-  if (!state.clientId) state.clientId = uuid();
-  $("ordSend").disabled = true; setOMsg("جارٍ الإرسال…");
-  const r = await db.rpc("create_order", { p_client: state.clientId, p_customer: $("ordCust").value, p_warehouse: state.cartWh, p_items: state.cart.map((i) => ({ product_id:i.product_id, qty:i.qty, bonus:i.bonus, discount:i.disc })), p_notes: $("ordNotes").value.trim() || null });
-  $("ordSend").disabled = false;
-  if (r.error) { setOMsg("خطأ: " + r.error.message); return; }
-  state.cart = []; state.clientId = null; state.cartWh = null; $("ordNotes").value = ""; renderCart(); $("ordMsg").className = "on"; $("ordMsg").textContent = "تم إرسال الطلبية ✓";
-  await refreshAvail(); await loadMyOrders(); await loadTarget();
-};
-async function loadMyOrders(){
-  const r = await db.from("orders").select(ORDER_SEL).eq("rep_id", state.user.id).order("created_at", { ascending:false }).limit(15);
-  if (r.error) { $("myOrders").textContent = "خطأ: " + r.error.message; return; }
-  const box = $("myOrders"); box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
-  r.data.forEach((o) => box.append(orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""))));
-}
-async function loadNames(){
-  const r = await db.from("profiles").select("id, full_name");
-  if (!r.error) { state.names = {}; r.data.forEach((p) => { state.names[p.id] = p.full_name; }); }
-}
-async function setStatus(id, status){
-  $("whMsg").textContent = "";
-  const r = await db.rpc("set_order_status", { p_order:id, p_status:status });
-  if (r.error) { $("whMsg").textContent = "خطأ: " + r.error.message; return; }
-  await loadWhOrders();
-}
-async function loadWhOrders(){
-  await loadNames();
-  const r = await db.from("orders").select(ORDER_SEL).in("status", ["new", "preparing", "released"]).order("created_at", { ascending:true });
-  if (r.error) { $("whOrders").textContent = "خطأ: " + r.error.message; return; }
-  const box = $("whOrders"); box.textContent = "";
-  state.newOrders = r.data.filter((o) => o.status === "new").length; updateBadges();
-  if (!r.data.length) { box.textContent = state.myLoc ? "لا توجد طلبيات بانتظار التجهيز." : "حسابك غير مرتبط بمذخر بعد."; return; }
-  r.data.forEach((o) => {
-    const c = orderCard(o, "طلبية #" + o.order_no + " – " + (o.customers ? o.customers.name : ""), "المندوب: " + (state.names[o.rep_id] || "—"));
-    if (o.status === "new") { c.append(actionBtn("قبول", "", () => setStatus(o.id, "preparing"))); c.append(actionBtn("رفض", "ghost", () => { if (confirm("إلغاء؟")) setStatus(o.id, "cancelled"); })); }
-    if (o.status === "preparing") { c.append(actionBtn("تخريج", "", () => setStatus(o.id, "released"))); c.append(actionBtn("إلغاء", "ghost", () => { if (confirm("إلغاء؟")) setStatus(o.id, "cancelled"); })); }
-    if (o.status === "released") c.append(actionBtn("تسليم", "", () => setStatus(o.id, "delivered")));
-    box.append(c);
-  });
-}
-async function loadOffOrders(){
-  await loadNames();
-  const r = await db.from("orders").select(ORDER_SEL).order("created_at", { ascending:false }).limit(30);
-  if (r.error) { $("offOrders").textContent = "خطأ: " + r.error.message; return; }
-  const box = $("offOrders"); box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد طلبيات بعد."; return; }
-  r.data.forEach((o) => box.append(orderCard(o, "المندوب " + (state.names[o.rep_id] || "—") + " رفع طلبية #" + o.order_no)));
-}
-
-state.month = todayIQ().slice(0, 7);
-function shiftMonth(d){
-  const [y, m] = state.month.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1));
-  state.month = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadMonth();
-}
-$("mPrev").onclick = () => shiftMonth(-1); $("mNext").onclick = () => shiftMonth(1);
-async function loadMonth(){
-  $("mLabel").textContent = new Date(state.month + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month:"long", year:"numeric", timeZone:"UTC" });
-  const r = await db.from("v_sales_by_rep").select("rep_id, full_name, orders, sales").eq("month", state.month + "-01");
-  if (r.error) { $("monthRows").textContent = "خطأ: " + r.error.message; return; }
-  const box = $("monthRows"); box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد طلبيات في هذا الشهر."; return; }
-  let n = 0, sum = 0;
-  r.data.sort((a, b) => b.sales - a.sales).forEach((x) => {
-    n += x.orders; sum += Number(x.sales);
-    const row = document.createElement("div"); row.className = "row";
-    const a = document.createElement("span"); a.textContent = x.full_name;
-    const b = document.createElement("span"); b.textContent = x.orders + " طلبية · " + fmtMoney(x.sales);
-    row.append(a, b); box.append(row);
-  });
-  const t = document.createElement("div"); t.className = "row"; t.style.fontWeight = "700";
-  const a = document.createElement("span"); a.textContent = "المجموع";
-  const b = document.createElement("span"); b.textContent = n + " طلبية · " + fmtMoney(sum);
-  t.append(a, b); box.append(t);
-}
-  
-// ===== Tasks =====
-const T_STATUS = { pending: "قيد الانتظار", in_progress: "قيد التنفيذ", completed: "مكتملة", cancelled: "ملغاة" };
-async function loadTasks(){
-  const box = $("taskList"); box.textContent = "جارٍ التحميل...";
-  const isMgr = MANAGER_ROLES.includes(state.role);
-  if (isMgr) {
-    $("taskForm").classList.remove("hide");
-    let q = db.from("profiles").select("id, full_name, role").eq("is_active", true).neq("id", state.user.id).order("full_name");
-    if (state.role === 'admin' || state.role === 'office') q = q.eq('role', 'supervisor');
-    else if (state.role === 'supervisor') q = q.eq('role', 'rep');
-    else q = q.in("role", ["rep", "team_leader"]);
-    const users = await q;
-    const sel = $("taskRep"); sel.textContent = "";
-    if (users.data && users.data.length > 0) {
-      users.data.forEach(u => { const o = document.createElement("option"); o.value = u.id; o.textContent = `${u.full_name} (${ROLES[u.role] || u.role})`; sel.append(o); });
-    } else { const o = document.createElement("option"); o.textContent = "لا يوجد موظفون تحت إمرتك"; o.value = ""; sel.append(o); }
-  } else { $("taskForm").classList.add("hide"); }
-  const q = db.from("tasks").select("id, title, description, status, created_at, assigned_to, assigned_by, completion_notes, profiles!tasks_assigned_to_fkey(full_name)").order("created_at", { ascending: false });
-  if (!isMgr) q.eq("assigned_to", state.user.id);
-  const r = await q;
-  if (r.error) { box.textContent = "خطأ في المهام: " + r.error.message; return; }
-  box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد مهام حالياً."; return; }
-  r.data.forEach(t => {
-    const isDone = t.status === 'completed', isProgress = t.status === 'in_progress';
-    const c = document.createElement("div"); c.className = "oc" + (isDone ? " task-done" : "");
-    const head = document.createElement("div"); head.className = "row";
-    const title = document.createElement("b"); title.textContent = t.title;
-    const st = document.createElement("span"); st.className = "st " + (isDone ? "s-delivered" : isProgress ? "s-preparing" : "s-new");
-    st.textContent = T_STATUS[t.status] || t.status;
-    head.append(title, st); c.append(head);
-    const info = document.createElement("div"); info.className = "mu";
-    if (isMgr) info.textContent = "للموظف: " + (t.profiles ? t.profiles.full_name : "—") + " · " + fmtDT(t.created_at);
-    else info.textContent = "أُسندت في: " + fmtDT(t.created_at);
-    c.append(info);
-    if (t.description) { const d = document.createElement("div"); d.className = "oi"; d.textContent = t.description; c.append(d); }
-    if (t.completion_notes) { const n = document.createElement("div"); n.className = "oi"; n.style.color = "var(--pr)"; n.textContent = "ملاحظة الإنجاز: " + t.completion_notes; c.append(n); }
-    if (!isMgr) {
-      if (t.status === 'pending') { const btn = actionBtn("▶ بدء المهمة", "", async () => { btn.disabled = true; await db.from("tasks").update({ status: "in_progress" }).eq("id", t.id); loadTasks(); }); c.append(btn); }
-      else if (t.status === 'in_progress') {
-        const noteInp = document.createElement("input"); noteInp.placeholder = "اكتب ملاحظة الإنجاز (اختياري)…"; noteInp.id = `note-${t.id}`;
-        const btn = actionBtn("✓ إنهاء المهمة", "", async () => { btn.disabled = true; const notes = $(`note-${t.id}`).value.trim() || null; await db.from("tasks").update({ status: "completed", completion_notes: notes }).eq("id", t.id); loadTasks(); });
-        c.append(noteInp, btn);
-      }
-    }
-    box.append(c);
-  });
-}
-$("addTaskBtn").onclick = async () => {
-  const repId = $("taskRep").value, title = $("taskTitle").value.trim(), desc = $("taskDesc").value.trim();
-  if (!repId || !title) { $("taskMsg").textContent = "اختر الموظف واكتب عنوان المهمة."; return; }
-  $("addTaskBtn").disabled = true; $("taskMsg").textContent = "جارٍ الحفظ…";
-  const r = await db.from("tasks").insert({ assigned_to: repId, assigned_by: state.user.id, title, description: desc || null });
-  $("addTaskBtn").disabled = false;
-  if (r.error) { $("taskMsg").textContent = "خطأ: " + r.error.message; return; }
-  $("taskMsg").textContent = "تمت إضافة المهمة ✓"; $("taskTitle").value = ""; $("taskDesc").value = "";
-  loadTasks();
-};
-
-// ===== Role & Init =====
-async function setupRole(){
-  const R = state.role, mgr = MANAGER_ROLES.includes(R);
-  show("rcForm", ["warehouse", "admin"].includes(R));
-  show("limitsBox", ["admin", "office", "supervisor"].includes(R));
-  if (mgr) initMap();
-  buildTabs(); if (R === "rep") await loadOrderForm();
-  stopPolling(); await loadWhNames(); await refreshRole(); if (mgr) await loadOrgTree();
-  pollId = setInterval(refreshRole, 15000);
-}
-function stopPolling(){ if (pollId) { clearInterval(pollId); pollId = null; } }
-async function refreshRole(){ await refreshRole0(); await loadAlerts(); await loadTasks(); if(state.role==='rep') { await loadPortfolio(); await loadTarget(); } }
-async function refreshRole0(){
-  if (state.role === "rep") { await loadMyOrders(); await refreshAvail(); }
-  else if (state.role === "warehouse") { await loadWhOrders(); await loadStock(); }
-  else if (MANAGER_ROLES.includes(state.role)) { await loadOffOrders(); await loadMonth(); await loadTeam(); if (["admin", "office"].includes(state.role)) await loadStock(); }
-}
-
-// ===== Map =====
-const STALE_MS = 2 * 60 * 1000;
-let map = null, trail = null, selected = null, fitted = false;
-const markers = {};
-state.team = [];
-function initMap(){
-  if (typeof L === "undefined") { $("teamMsg").textContent = "تعذر تحميل الخريطة."; return; }
-  if (map) { setTimeout(() => map.invalidateSize(), 150); return; }
-  map = L.map("map").setView([33.2, 44.3], 6); L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
-  setTimeout(() => map.invalidateSize(), 250);
-}
-const agoText = (iso) => { const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "الآن" : "منذ " + m + " دقيقة"; };
-async function loadTeam(){
-  const r = await db.from("v_team").select("*");
-  if (r.error) { $("teamMsg").textContent = "خطأ: " + r.error.message; return; }
-  $("teamMsg").textContent = "";
-  state.team = r.data; renderTeam(); loadTeamStats(); if (selected) drawTrail(selected);
-}
-function isLive(t){ return t.on_shift && t.last_seen && (Date.now() - new Date(t.last_seen)) < STALE_MS; }
-function renderTeam(){
-  const list = $("teamList"); list.textContent = ""; const keep = new Set();
-  state.team.forEach((t) => {
-    const live = isLive(t);
-    if (map && t.lat != null && t.lng != null) {
-      keep.add(t.rep_id); let m = markers[t.rep_id];
-      if (!m) { m = L.circleMarker([t.lat, t.lng], { radius: 9, color: "#fff", weight: 2, fillOpacity: 1 }).addTo(map); m.bindTooltip(t.full_name, { permanent: true, direction: "top", offset: [0, -8] }); m.on("click", () => selectRep(t.rep_id)); markers[t.rep_id] = m; }
-      m.setLatLng([t.lat, t.lng]).setStyle({ fillColor: live ? "#15803d" : "#6b7280" });
-    }
-    const row = document.createElement("div"); row.className = "row"; row.style.cursor = "pointer";
-    const a = document.createElement("span"); a.textContent = t.full_name + (t.provinces ? " · " + t.provinces : "");
-    const b = document.createElement("span"); b.className = live ? "on" : "mu"; b.textContent = live ? "● متصل · " + agoText(t.last_seen) : t.on_shift ? "◌ انقطع · " + (t.last_seen ? agoText(t.last_seen) : "") : "خارج الدوام";
-    const c = document.createElement("div"); c.className = "mu"; c.style.flexBasis = "100%"; c.textContent = "زيارات: " + t.visits_today + " · طلبيات: " + t.orders_today + (t.is_mock ? " · ⚠ موقع مشتبه" : "");
-    row.style.flexWrap = "wrap"; row.append(a, b, c); row.onclick = () => selectRep(t.rep_id); list.append(row);
-  });
-  Object.keys(markers).forEach((id) => { if (!keep.has(id)) { map.removeLayer(markers[id]); delete markers[id]; } });
-  if (!fitted && keep.size) { fitAll(); fitted = true; }
-}
-function fitAll(){ const ms = Object.values(markers); if (!map || !ms.length) return; if (ms.length === 1) { map.setView(ms[0].getLatLng(), 14); return; } map.fitBounds(L.featureGroup(ms).getBounds().pad(0.2)); }
-$("fitBtn").onclick = () => { selected = null; if (trail) { map.removeLayer(trail); trail = null; } fitAll(); };
-async function selectRep(id){ selected = id; const m = markers[id]; if (m) map.setView(m.getLatLng(), 15); await drawTrail(id); }
-async function drawTrail(id){
-  const t = state.team.find((x) => x.rep_id === id); if (trail) { map.removeLayer(trail); trail = null; }
-  if (!t || !t.started_at) return;
-  const r = await db.from("location_pings").select("lat, lng, at").eq("rep_id", id).gte("at", t.started_at).order("at", { ascending:true }).limit(1000);
-  if (r.error || !r.data.length) return;
-  trail = L.polyline(r.data.map((p) => [p.lat, p.lng]), { color:"#0f766e", weight:4, opacity:0.85, dashArray:"6 6" }).addTo(map);
-}
-
-// ===== Stock =====
-const daysLeft = (d) => Math.round((new Date(d) - new Date(todayIQ())) / 86400000);
-const stMsg = (t, ok) => { $("stockMsg").className = ok ? "on" : "err"; $("stockMsg").textContent = t || ""; };
-const fillSel = (id, items, label) => { const sel = $(id), keep = sel.value; sel.textContent = ""; items.forEach((x) => { const o = document.createElement("option"); o.value = x.id; o.textContent = label(x); sel.append(o); }); if (keep) sel.value = keep; };
-async function loadWhNames(){ const r = await db.from("locations").select("id, name").eq("kind", "warehouse"); if (!r.error) { state.whNames = {}; r.data.forEach((x) => { state.whNames[x.id] = x.name; }); } }
-async function loadStock(){
-  const [bal, bat, prod, loc] = await Promise.all([ db.from("stock_balance").select("location_id, batch_id, qty"), db.from("batches").select("id, product_id, batch_no, expiry_date"), db.from("products").select("id, name").order("name"), db.from("locations").select("id, name").eq("kind", "warehouse").order("name")]);
-  const bad = [bal, bat, prod, loc].find((x) => x.error); if (bad) { stMsg("خطأ في المخزون: " + bad.error.message); return; }
-  const whs = loc.data.filter((x) => state.role !== "warehouse" || x.id === state.myLoc);
-  const B = Object.fromEntries(bat.data.map((x) => [x.id, x])); const P = Object.fromEntries(prod.data.map((x) => [x.id, x.name]));
-  fillSel("stWh", whs, (x) => "المذخر: " + x.name); fillSel("rcProd", prod.data, (x) => x.name);
-  const byWh = {};
-  bal.data.filter((r) => r.qty > 0 && B[r.batch_id]).forEach((r) => { const b = B[r.batch_id], w = (byWh[r.location_id] = byWh[r.location_id] || {}); (w[b.product_id] = w[b.product_id] || []).push({ b, qty: r.qty }); });
-  const box = $("stockList"); box.textContent = "";
-  if (!whs.length) { box.textContent = state.role === "warehouse" ? "حسابك غير مرتبط بمذخر بعد." : "لا توجد مذاخر."; return; }
-  whs.forEach((w) => {
-    const t = document.createElement("div"); t.style.fontWeight = "700"; t.style.margin = "10px 0 4px"; t.textContent = "مخزون " + w.name; box.append(t);
-    const stock = byWh[w.id] || {}; if (!Object.keys(stock).length) { const e = document.createElement("div"); e.className = "mu"; e.textContent = "لا توجد كميات."; box.append(e); }
-    Object.keys(stock).sort((a, b) => P[a].localeCompare(P[b])).forEach((pid) => {
-      const items = stock[pid].sort((a, b) => new Date(a.b.expiry_date) - new Date(b.b.expiry_date));
-      const valid = items.filter((i) => daysLeft(i.b.expiry_date) > 0).reduce((a, i) => a + i.qty, 0);
-      const row = document.createElement("div"); row.className = "row"; const n = document.createElement("span"); n.textContent = P[pid]; const q = document.createElement("b"); q.textContent = valid + " صالح"; row.append(n, q); box.append(row);
-      items.forEach((i) => { const d = daysLeft(i.b.expiry_date); const x = document.createElement("div"); x.className = d <= 0 ? "err" : d <= 90 ? "warn" : "mu"; x.style.fontSize = "13px"; x.style.paddingRight = "10px"; x.textContent = "تشغيلة " + i.b.batch_no + ": " + i.qty + " · ينتهي " + i.b.expiry_date + (d <= 0 ? " (منتهية)" : d <= 90 ? " (قريبة الانتهاء)" : ""); box.append(x); });
-    });
-  });
-}
-$("rcBtn").onclick = async () => {
-  const qty = parseInt($("rcQty").value, 10), batch = $("rcBatch").value.trim(), exp = $("rcExp").value;
-  if (!batch || !exp || !(qty >= 1)) { stMsg("أدخل البيانات."); return; }
-  if (daysLeft(exp) <= 0 && !confirm("تاريخ الانتهاء قديم. متابعة؟")) return;
-  const r = await db.rpc("receive_stock", { p_location: $("stWh").value, p_product: $("rcProd").value, p_batch_no: batch, p_expiry: exp, p_qty: qty });
-  if (r.error) { stMsg("تعذر الاستلام: " + r.error.message); return; }
-  $("rcBatch").value = ""; $("rcQty").value = ""; stMsg("تم الاستلام ✓", true); await loadStock();
-};
-
-// ===== Rep Details (Management) =====
-const MGR_BOXES = ["teamBox", "orgBox", "mapBox", "offBox", "stockBox", "monthBox"];
-state.rd = null; state.repId = null; state.rtab = "orders"; state.rmonth = null;
-let hiddenBoxes = [];
-const monthRange = (m) => { const [y, mo] = m.split("-").map(Number), n = new Date(Date.UTC(y, mo, 1)); const nm = n.getUTCFullYear() + "-" + String(n.getUTCMonth() + 1).padStart(2, "0"); return { s: new Date(m + "-01T00:00:00+03:00").toISOString(), e: new Date(nm + "-01T00:00:00+03:00").toISOString(), d1: m + "-01", d2: nm + "-01" }; };
-const dOnly = (iso) => new Date(iso).toLocaleDateString("ar-IQ", { day: "numeric", month: "numeric" });
-const minsBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
-const hmFmt = (m) => Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
-const monthLabel = (m) => new Date(m + "-01T00:00:00Z").toLocaleDateString("ar-IQ", { month: "long", year: "numeric", timeZone: "UTC" });
-const KIND_AR = { pharmacy: "صيدلية", doctor: "طبيب", clinic: "عيادة", hospital: "مستشفى" };
-function tbl(headers){ const t = document.createElement("table"); t.className = "tbl"; const h = document.createElement("tr"); headers.forEach((x) => { const th = document.createElement("th"); th.textContent = x; h.append(th); }); t.append(h); return t; }
-function trow(t, cells, cls){ const r = document.createElement("tr"); if (cls) r.className = cls; cells.forEach((c) => { const td = document.createElement("td"); td.textContent = c; r.append(td); }); t.append(r); }
-async function loadTeamStats(){
-  const cm = todayIQ().slice(0, 7) + "-01"; const r = await db.from("v_sales_by_rep").select("rep_id, orders, sales").eq("month", cm);
-  const M = r.error ? {} : Object.fromEntries(r.data.map((x) => [x.rep_id, x])); const box = $("teamStats"); box.textContent = "";
-  if (!state.team.length) { box.textContent = "لا يوجد مندوبون."; return; }
-  state.team.forEach((t) => {
-    const m = M[t.rep_id] || { orders: 0, sales: 0 }, live = isLive(t); const c = document.createElement("div"); c.className = "oc"; c.style.cursor = "pointer";
-    const head = document.createElement("div"); head.className = "row"; const n = document.createElement("b"); n.textContent = t.full_name; const st = document.createElement("span"); st.className = "st " + (live ? "s-delivered" : t.on_shift ? "s-new" : "s-cancelled"); st.textContent = live ? "متصل" : t.on_shift ? "منقطع" : "خارج الدوام"; head.append(n, st); c.append(head);
-    const par = t.supervisor_id && state.names[t.supervisor_id] ? " · يتبع: " + state.names[t.supervisor_id] : ""; if (t.provinces || par) { const p = document.createElement("div"); p.className = "mu"; p.textContent = (t.provinces || "") + par; c.append(p); }
-    const chips = document.createElement("div"); chips.className = "chips"; ["زيارات: " + t.visits_today, "طلبيات: " + t.orders_today, "مبيعات: " + fmtMoney(m.sales)].forEach((x) => { const ch = document.createElement("span"); ch.className = "chip"; ch.textContent = x; chips.append(ch); }); c.append(chips); c.onclick = () => openRep(t.rep_id); box.append(c);
-  });
-}
-async function openRep(id){ state.repId = id; state.rtab = "orders"; state.rmonth = state.month || todayIQ().slice(0, 7); state.repMode = true; applyTab(); await loadRepDetail(); }
-function closeRep(){ state.repId = null; state.repMode = false; applyTab(); }
-$("repBack").onclick = closeRep; $("repRefresh").onclick = () => loadRepDetail(); $("tabUnv").onclick = () => setRepTab("unvisited"); $("tabRep").onclick = () => setRepTab("reports"); $("rmPrev").onclick = () => shiftRepMonth(-1); $("rmNext").onclick = () => shiftRepMonth(1);
-function shiftRepMonth(d){ const [y, m] = state.rmonth.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + d, 1)); state.rmonth = t.getUTCFullYear() + "-" + String(t.getUTCMonth() + 1).padStart(2, "0"); loadRepDetail(); }
-function setRepTab(t){ state.rtab = t; renderRepTiles(); renderRepContent(); }
-async function loadRepDetail(){
-  const id = state.repId; if (!id) return; const t = state.team.find((x) => x.rep_id === id), R = monthRange(state.rmonth);
-  $("repName").textContent = t ? t.full_name : ""; $("repStatus").textContent = t ? (t.provinces || "") + (t.supervisor_id && state.names[t.supervisor_id] ? " · يتبع: " + state.names[t.supervisor_id] : "") : ""; $("rmLabel").textContent = monthLabel(state.rmonth); $("repMsg").textContent = "";
-  const since14 = new Date(Date.now() - 14 * 86400000).toISOString();
-  const [o, v, s2, rp, rt, cu, v14] = await Promise.all([
-    db.from("orders").select("id, order_no, status, created_at, warehouse_id, customers(name), order_items(qty, bonus_qty, discount_pct, line_total, products(name))").eq("rep_id", id).neq("status", "cancelled").gte("created_at", R.s).lt("created_at", R.e).order("created_at"),
-    db.from("visits").select("id, check_in, check_out, outcome, notes, customers(name, kind)").eq("rep_id", id).gte("check_in", R.s).lt("check_in", R.e).order("check_in"),
-    db.from("shifts").select("id, started_at, ended_at").eq("rep_id", id).gte("started_at", R.s).lt("started_at", R.e).order("started_at"),
-    db.from("daily_reports").select("report_date, sales_summary, market_notes, competitor_notes").eq("rep_id", id).gte("report_date", R.d1).lt("report_date", R.d2).order("report_date"),
-    db.from("rep_territories").select("territory_id").eq("rep_id", id),
-    db.from("customers").select("id, name, territory_id").eq("kind", "pharmacy").eq("is_active", true),
-    db.from("visits").select("customer_id").eq("rep_id", id).gte("check_in", since14)]);
-  const bad = [o, v, s2, rp, rt, cu, v14].find((x) => x.error); if (bad) { $("repMsg").textContent = "خطأ: " + bad.error.message; return; }
-  const terr = new Set(rt.data.map((x) => x.territory_id)), seen = new Set(v14.data.map((x) => x.customer_id));
-  state.rd = { orders: o.data, visits: v.data, shifts: s2.data, reports: rp.data, unvisited: cu.data.filter((c) => terr.has(c.territory_id) && !seen.has(c.id)) };
-  renderRepTiles(); renderRepContent();
-}
-function renderRepTiles(){
-  const d = state.rd, box = $("repTiles"); box.textContent = ""; if (!d) return;
-  const sales = d.orders.reduce((a, o) => a + o.order_items.reduce((x, i) => x + Number(i.line_total), 0), 0); const t = state.team.find((x) => x.rep_id === state.repId);
-  const status = t ? (isLive(t) ? "متصل الآن" : t.on_shift ? "منقطع" : "خارج الدوام") : "—";
-  [["orders", d.orders.length, "طلبيات"], ["orders", fmtMoney(sales), "المبيعات"], ["visits", d.visits.length, "زيارات"], ["attendance", status, "الحالة"]].forEach(([tab, val, label]) => {
-    const tile = document.createElement("div"); tile.className = "tile" + (state.rtab === tab ? " sel" : ""); const b = document.createElement("b"); b.textContent = val; const sp = document.createElement("span"); sp.textContent = label; tile.append(b, sp); tile.onclick = () => setRepTab(tab); box.append(tile);
-  });
-}
-function renderRepContent(){
-  const d = state.rd, box = $("repContent"); box.textContent = ""; if (!d) return; const title = (x) => { const h = document.createElement("h3"); h.textContent = x; box.append(h); };
-  if (state.rtab === "orders") {
-    title("ملخص الطلبيات"); if (!d.orders.length) { box.append(document.createTextNode("لا توجد طلبيات.")); return; }
-    const by = {}; d.orders.forEach((o) => { const n = o.customers ? o.customers.name : "—"; (by[n] = by[n] || []).push(o); }); const t = tbl(["الصيدلية", "التاريخ", "المنتج", "الكمية", "المذخر", "المبلغ"]); let gq = 0, gb = 0, gs = 0;
-    Object.keys(by).sort((a, b) => a.localeCompare(b)).forEach((name) => {
-      let q = 0, bn = 0, sm = 0, first = true;
-      by[name].forEach((o) => o.order_items.forEach((i) => { q += i.qty; bn += i.bonus_qty; sm += Number(i.line_total); trow(t, [first ? name : "", dOnly(o.created_at), i.products ? i.products.name : "", i.qty + (i.bonus_qty ? " + " + i.bonus_qty : ""), state.whNames[o.warehouse_id] || "—", fmtMoney(i.line_total)]); first = false; }));
-      trow(t, ["مجموع " + name, "", "", q + (bn ? " + " + bn : ""), "", fmtMoney(sm)], "sub"); gq += q; gb += bn; gs += sm;
-    }); trow(t, ["المجموع الكلي", "", "", gq + (gb ? " + " + gb : ""), "", fmtMoney(gs)], "tot"); box.append(t);
-  } else if (state.rtab === "visits") {
-    title("الزيارات"); if (!d.visits.length) { box.append(document.createTextNode("لا توجد زيارات.")); return; }
-    const t = tbl(["التاريخ", "العميل", "المدة", "النتيجة", "ملاحظات"]); d.visits.forEach((x) => trow(t, [dOnly(x.check_in) + " " + fmtTime(x.check_in), x.customers ? x.customers.name : "", x.check_out ? minsBetween(x.check_in, x.check_out) + " د" : "مفتوحة", x.outcome || "", x.notes || ""])); box.append(t);
-  } else if (state.rtab === "attendance") {
-    title("سجل الدوام"); if (!d.shifts.length) { box.append(document.createTextNode("لا يوجد سجل.")); return; }
-    const t = tbl(["التاريخ", "بدأ", "انتهى", "المدة"]); let total = 0;
-    d.shifts.forEach((x) => { const m = minsBetween(x.started_at, x.ended_at || new Date().toISOString()); total += m; trow(t, [dOnly(x.started_at), fmtTime(x.started_at), x.ended_at ? fmtTime(x.ended_at) : "مفتوح", hmFmt(m) + " س"]); }); trow(t, ["المجموع", "", "", hmFmt(total) + " س"], "tot"); box.append(t);
-  } else if (state.rtab === "unvisited") {
-    title("صيدليات غير مزارة (14 يوم)"); if (!d.unvisited.length) { box.append(document.createTextNode("زار الكل.")); return; }
-    d.unvisited.forEach((c) => { const r = document.createElement("div"); r.className = "row"; r.textContent = c.name; box.append(r); });
-  } else if (state.rtab === "reports") {
-    title("التقارير اليومية"); if (!d.reports.length) { box.append(document.createTextNode("لا توجد تقارير.")); return; }
-    d.reports.forEach((x) => { const c = document.createElement("div"); c.className = "oc"; const h = document.createElement("b"); h.textContent = x.report_date; c.append(h); [["المبيعات", x.sales_summary], ["السوق", x.market_notes], ["المنافسون", x.competitor_notes]].forEach(([k, v]) => { const l = document.createElement("div"); l.className = "oi"; l.textContent = k + ": " + (v || "—"); c.append(l); }); box.append(c); });
-  }
-}
-
-// ===== Org Tree =====
-const ROLE_ORDER = { supervisor: 0, team_leader: 1, rep: 2 };
-const PARENT_ROLES = { rep: ["team_leader", "supervisor", "admin"], team_leader: ["supervisor", "admin"], supervisor: ["admin"] };
-const orgMsg = (t, ok) => { $("orgMsg").className = ok ? "on" : "err"; $("orgMsg").textContent = t || ""; };
-async function loadOrgTree(){
-  const r = await db.from("profiles").select("id, full_name, role, supervisor_id, is_active").in("role", ["admin", "supervisor", "team_leader", "rep"]); const box = $("orgTree");
-  if (r.error) { box.textContent = "خطأ: " + r.error.message; return; }
-  const all = r.data.filter((x) => x.is_active), byId = Object.fromEntries(all.map((x) => [x.id, x])); const P = all.filter((x) => x.role !== "admin"), ids = new Set(P.map((x) => x.id)), kids = {};
-  P.forEach((x) => { const k = ids.has(x.supervisor_id) ? x.supervisor_id : "root"; (kids[k] = kids[k] || []).push(x); });
-  const reps = (id) => (kids[id] || []).reduce((a, c) => a + (c.role === "rep" ? 1 : reps(c.id)), 0);
-  const below = (id) => { const out = new Set(); const go = (i) => (kids[i] || []).forEach((c) => { out.add(c.id); go(c.id); }); go(id); return out; };
-  const canEdit = state.role === "admin"; box.textContent = "";
-  const walk = (id, depth) => (kids[id] || []).sort((a, b) => (ROLE_ORDER[a.role] - ROLE_ORDER[b.role]) || a.full_name.localeCompare(b.full_name)).forEach((x) => {
-    const row = document.createElement("div"); row.className = "row"; row.style.paddingRight = (depth * 18) + "px"; row.style.flexWrap = "wrap";
-    const a = document.createElement("span"); a.textContent = (depth ? "└ " : "") + x.full_name; const b = document.createElement("span"); b.className = "mu"; b.textContent = (ROLES[x.role] || x.role) + (x.role !== "rep" ? " · " + reps(x.id) + " مندوب" : ""); row.append(a, b);
-    if (canEdit) {
-      const banned = below(x.id); const opts = all.filter((c) => PARENT_ROLES[x.role].includes(c.role) && c.id !== x.id && !banned.has(c.id));
-      const line = document.createElement("div"); line.style.cssText = "display:flex;gap:8px;flex-basis:100%;margin-top:4px"; const sel = document.createElement("select"); sel.style.cssText = "margin:0;flex:1";
-      const none = document.createElement("option"); none.value = ""; none.textContent = "— بدون مسؤول —"; sel.append(none);
-      opts.forEach((c) => { const o = document.createElement("option"); o.value = c.id; o.textContent = c.full_name + " (" + (ROLES[c.role] || c.role) + ")"; sel.append(o); });
-      sel.value = x.supervisor_id && byId[x.supervisor_id] ? x.supervisor_id : "";
-      const btn = document.createElement("button"); btn.className = "sm"; btn.textContent = "حفظ";
-      btn.onclick = async () => {
-        btn.disabled = true; orgMsg(""); const u = await db.from("profiles").update({ supervisor_id: sel.value || null }).eq("id", x.id).select("id"); btn.disabled = false;
-        if (u.error) { const m = u.error.message || ""; orgMsg(m.includes("must be a supervisor of the same office") ? "قاعدة البيانات تعمل بالقواعد القديمة." : m.includes("invalid reporting line") ? "هذا التعيين غير مسموح." : "تعذر الحفظ: " + m); return; }
-        if (!u.data || !u.data.length) { orgMsg("لم يُحفظ التغيير (لا تملك الصلاحية)."); return; }
-        orgMsg("تم تحديث مسؤول " + x.full_name + " ✓", true); await loadOrgTree(); await loadTeam();
-      }; line.append(sel, btn); row.append(line);
-    } box.append(row); walk(x.id, depth + 1);
-  });
-  walk("root", 0); if (!box.children.length) box.textContent = "لا يوجد هيكل بعد.";
-}
-
-// ===== Admin Data Management =====
-const AD = { sec: "products", d: {}, edit: null, orgId: null, q: "", kind: "all" };
-const AKIND = { doctor: "طبيب", pharmacy: "صيدلية", clinic: "عيادة", hospital: "مستشفى" };
-function ael(tag, cls, txt){ const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
-function ainp(ph, type, val){ const i = ael("input"); i.placeholder = ph; if (type) i.type = type; if (val != null) i.value = val; return i; }
-function asel(items, value){ const s = ael("select"); items.forEach((x) => { const o = ael("option", null, x[1]); o.value = x[0]; s.append(o); }); if (value != null) s.value = value; return s; }
-function aMsg(t, ok){ $("adminMsg").className = ok ? "on" : "err"; $("adminMsg").textContent = t || ""; }
-function aProv(id){ const p = (AD.d.provinces || []).find((x) => x.id === id); return p ? p.name : ""; }
-function aTerr(id){ const t = (AD.d.territories || []).find((x) => x.id === id); return t ? (aProv(t.province_id) ? aProv(t.province_id) + " – " : "") + t.name : "—"; }
-function aFriendly(m){ m = m || ""; if (m.indexOf("duplicate key") >= 0) return "القيمة مكررة."; if (m.indexOf("violates foreign key") >= 0) return "هذا العنصر مرتبط ببيانات أخرى."; if (m.indexOf("row-level security") >= 0) return "لا تملك الصلاحية."; return m; }
-async function aWrite(promise, okMsg){
-  const r = await promise;
-  if (r.error) { aMsg("تعذر الحفظ: " + aFriendly(r.error.message), false); return false; }
-  aMsg(okMsg, true); AD.edit = null; await loadAdminData(); return true;
-}
-async function loadAdminData(){
-  if (!AD.orgId) {
-    const p = await db.from("profiles").select("org_id").eq("id", state.user.id).single();
-    if (p.error) { aMsg("خطأ: " + p.error.message, false); return; }
-    AD.orgId = p.data.org_id;
-  }
-  const r = await Promise.all([
-    db.from("products").select("id, code, name, form, unit_price, is_active").order("name"),
-    db.from("customers").select("id, kind, name, phone, address, territory_id, lat, lng, is_active").order("name").limit(1000),
-    db.from("territories").select("id, name, province_id").order("name"),
-    db.from("provinces").select("id, name").order("id"),
-    db.from("locations").select("id, name, province_id").eq("kind", "warehouse").order("name"),
-    db.from("profiles").select("id, full_name, role, location_id, is_active").in("role", ["rep", "warehouse"]).order("full_name"),
-    db.from("rep_territories").select("rep_id, territory_id")
-  ]);
-  const bad = r.find((x) => x.error);
-  if (bad) { aMsg("خطأ في التحميل: " + bad.error.message, false); return; }
-  AD.d = { products: r[0].data, customers: r[1].data, territories: r[2].data, provinces: r[3].data, warehouses: r[4].data, people: r[5].data, links: r[6].data };
-  renderAdmin();
-}
-function setAdminSec(sec){
-  AD.sec = sec; AD.edit = null; aMsg("");
-  const btns = document.querySelectorAll("#adminBox .chips button");
-  btns.forEach((b) => b.classList.add("ghost"));
-  const idx = { products: 0, customers: 1, areas: 2, whs: 3, targets: 4, library: 5 }[sec];
-  if (btns[idx]) btns[idx].classList.remove("ghost");
-  renderAdmin();
-}
-function renderAdmin(){
-  const pane = $("adminPane"); pane.textContent = "";
-  if (!["admin", "office"].includes(state.role)) { pane.textContent = "هذه الشاشة للإدارة فقط."; return; }
-  if (AD.sec === "products") renderAdminProducts(pane);
-  else if (AD.sec === "customers") renderAdminCustomers(pane);
-  else if (AD.sec === "areas") renderAdminAreas(pane);
-  else if (AD.sec === "whs") renderAdminWhs(pane);
-  else if (AD.sec === "targets") renderAdminTargets(pane);
-  else if (AD.sec === "library") renderAdminLibrary(pane);
-}
-function renderAdminProducts(pane){
-  const isAdmin = state.role === "admin";
-  if (isAdmin) {
-    const code = ainp("رمز المنتج"), name = ainp("اسم المنتج"), fm = ainp("الشكل"), price = ainp("السعر", "number");
-    const add = actionBtn("+ إضافة منتج", "sm", async () => {
-      if (!code.value.trim() || !name.value.trim() || price.value === "" || Number(price.value) < 0) { aMsg("اكتب الرمز والاسم والسعر.", false); return; }
-      const ok = await aWrite(db.from("products").insert({ org_id: AD.orgId, code: code.value.trim(), name: name.value.trim(), form: fm.value.trim() || null, unit_price: Number(price.value) }).select("id"), "تمت إضافة المنتج ✓");
-      if (ok) [code, name, fm, price].forEach((i) => { i.value = ""; });
-    });
-    pane.append(code, name, fm, price, add);
-    pane.append(ael("div", "mu", "—"));
-  }
-  const list = ael("div"); pane.append(list);
-  (AD.d.products || []).forEach((p) => {
-    const c = ael("div", "oc" + (p.is_active ? "" : " task-done"));
-    const h = ael("div", "row"); h.append(ael("b", null, p.name), ael("span", "tag", p.code)); c.append(h);
-    c.append(ael("div", "mu", (p.form || "") + (p.form ? " · " : "") + fmtMoney(p.unit_price) + (p.is_active ? "" : " · موقوف")));
-    if (isAdmin) {
-      if (AD.edit === "p:" + p.id) {
-        const n = ainp("الاسم", null, p.name), f = ainp("الشكل", null, p.form || ""), pr = ainp("السعر", "number", p.unit_price);
-        c.append(n, f, pr, actionBtn("حفظ", "sm", () => { if (!n.value.trim() || pr.value === "" || Number(pr.value) < 0) { aMsg("الاسم والسعر مطلوبان.", false); return; } aWrite(db.from("products").update({ name: n.value.trim(), form: f.value.trim() || null, unit_price: Number(pr.value) }).eq("id", p.id).select("id"), "تم تعديل المنتج ✓"); }), actionBtn("إلغاء", "sm ghost", () => { AD.edit = null; renderAdmin(); }));
-      } else {
-        const row = ael("div", "chips"); row.append(actionBtn("تعديل", "sm ghost", () => { AD.edit = "p:" + p.id; renderAdmin(); }), actionBtn(p.is_active ? "إيقاف" : "تفعيل", "sm ghost", () => aWrite(db.from("products").update({ is_active: !p.is_active }).eq("id", p.id).select("id"), p.is_active ? "تم الإيقاف." : "تم التفعيل ✓")));
-        c.append(row);
-      }
-    }
-    list.append(c);
-  });
-  if (!list.children.length) list.textContent = "لا توجد منتجات.";
-}
-function renderAdminCustomers(pane){
-  const canC = state.role === "admin" || state.role === "office";
-  const tools = ael("div"); const q = ainp("بحث بالاسم…"); q.value = AD.q;
-  const kf = asel([["all", "كل الأنواع"], ["doctor", "أطباء"], ["pharmacy", "صيدليات"], ["clinic", "عيادات"], ["hospital", "مستشفيات"]], AD.kind);
-  q.oninput = () => { AD.q = q.value; renderAdmin(); }; kf.onchange = () => { AD.kind = kf.value; renderAdmin(); };
-  tools.append(q, kf); pane.append(tools);
-  if (canC) {
-    const kind = asel([["pharmacy", "صيدلية"], ["doctor", "طبيب"], ["clinic", "عيادة"], ["hospital", "مستشفى"]]);
-    const name = ainp("اسم العميل"), phone = ainp("الهاتف (اختياري)"), addr = ainp("العنوان (اختياري)");
-    const terr = asel([["", "— المنطقة —"]].concat((AD.d.territories || []).map((t) => [t.id, aTerr(t.id)])));
-    const lat = ainp("خط العرض", "number"), lng = ainp("خط الطول", "number"); lat.step = lng.step = "any";
-    const add = actionBtn("+ إضافة عميل", "sm", async () => {
-      if (!name.value.trim() || !terr.value) { aMsg("اكتب الاسم واختر المنطقة.", false); return; }
-      const la = lat.value === "" ? null : Number(lat.value), lo = lng.value === "" ? null : Number(lng.value);
-      if ((la === null) !== (lo === null)) { aMsg("أدخل خطي العرض والطول معاً.", false); return; }
-      const ok = await aWrite(db.from("customers").insert({ org_id: AD.orgId, kind: kind.value, name: name.value.trim(), phone: phone.value.trim() || null, address: addr.value.trim() || null, territory_id: terr.value, lat: la, lng: lo }).select("id"), "تمت إضافة العميل ✓");
-      if (ok) { [name, phone, addr, lat, lng].forEach((i) => { i.value = ""; }); if (typeof loadCustomers === "function") loadCustomers(); }
-    });
-    pane.append(ael("div", "mu", "إضافة عميل جديد"), kind, name, phone, addr, terr, lat, lng, add);
-  }
-  const list = ael("div"); pane.append(list);
-  const items = (AD.d.customers || []).filter((c) => (AD.kind === "all" || c.kind === AD.kind) && (!AD.q || c.name.indexOf(AD.q) >= 0));
-  list.append(ael("div", "mu", items.length + " عميل"));
-  items.slice(0, 60).forEach((c) => {
-    const card = ael("div", "oc" + (c.is_active ? "" : " task-done"));
-    const h = ael("div", "row"); h.append(ael("b", null, c.name), ael("span", "tag", AKIND[c.kind] || c.kind)); card.append(h);
-    card.append(ael("div", "mu", aTerr(c.territory_id) + (c.phone ? " · " + c.phone : "") + (c.lat != null ? " · 📍" : " · بلا موقع") + (c.is_active ? "" : " · موقوف")));
-    if (canC) {
-      const r = ael("div", "chips");
-      r.append(actionBtn(c.is_active ? "إيقاف" : "تفعيل", "sm ghost", () => aWrite(db.from("customers").update({ is_active: !c.is_active }).eq("id", c.id).select("id"), c.is_active ? "تم الإيقاف." : "تم التفعيل ✓").then(() => { if (typeof loadCustomers === "function") loadCustomers(); })));
-      card.append(r);
-    }
-    list.append(card);
-  });
-  if (items.length > 60) list.append(ael("div", "mu", "يُعرض أول 60 فقط. استخدم البحث."));
-}
-function renderAdminAreas(pane){
-  const isAdmin = state.role === "admin";
-  if (isAdmin) {
-    const prov = asel((AD.d.provinces || []).map((p) => [p.id, p.name]));
-    const tname = ainp("اسم المنطقة");
-    pane.append(ael("div", "mu", "إضافة منطقة"), prov, tname, actionBtn("+ إضافة منطقة", "sm", async () => {
-      if (!tname.value.trim() || !prov.value) { aMsg("اختر المحافظة واكتب اسم المنطقة.", false); return; }
-      const ok = await aWrite(db.from("territories").insert({ org_id: AD.orgId, province_id: Number(prov.value), name: tname.value.trim() }).select("id"), "تمت إضافة المنطقة ✓");
-      if (ok) tname.value = "";
-    }));
-    pane.append(ael("div", "mu", "—"));
-  }
-  const list = ael("div"); pane.append(list); list.append(ael("h3", null, "المناطق"));
-  (AD.d.territories || []).forEach((t) => {
-    const reps = (AD.d.links || []).filter((l) => l.territory_id === t.id).map((l) => { const p = (AD.d.people || []).find((x) => x.id === l.rep_id); return p ? p.full_name : "—"; });
-    const row = ael("div", "row"); row.append(ael("span", null, aTerr(t.id)), ael("span", "mu", reps.length ? reps.join("، ") : "بلا مندوب")); list.append(row);
-  });
-  const links = ael("div"); pane.append(links); links.append(ael("h3", null, "ربط المندوبين بالمناطق"));
-  (AD.d.people || []).filter((p) => p.role === "rep" && p.is_active).forEach((p) => {
-    const c = ael("div", "oc"); c.append(ael("b", null, p.full_name));
-    const mine = (AD.d.links || []).filter((l) => l.rep_id === p.id);
-    const chips = ael("div", "chips");
-    if (!mine.length) chips.append(ael("span", "mu", "غير مرتبط"));
-    mine.forEach((l) => { const b = ael("button", "chip", aTerr(l.territory_id) + "  ✕"); b.style.width = "auto"; b.style.margin = "0"; b.onclick = () => { if (confirm("فصل " + p.full_name + " عن هذه المنطقة؟")) aWrite(db.from("rep_territories").delete().eq("rep_id", p.id).eq("territory_id", l.territory_id).select("rep_id"), "تم الفصل ✓"); }; chips.append(b); });
-    c.append(chips);
-    const free = (AD.d.territories || []).filter((t) => !mine.some((l) => l.territory_id === t.id));
-    if (free.length) { const s = asel(free.map((t) => [t.id, aTerr(t.id)])); c.append(s, actionBtn("ربط بالمنطقة", "sm ghost", () => aWrite(db.from("rep_territories").insert({ org_id: AD.orgId, rep_id: p.id, territory_id: s.value }).select("rep_id"), "تم الربط ✓"))); }
-    links.append(c);
-  });
-}
-function renderAdminWhs(pane){
-  const isAdmin = state.role === "admin";
-  if (isAdmin) {
-    const name = ainp("اسم المذخر");
-    const prov = asel([["", "— المحافظة (اختياري) —"]].concat((AD.d.provinces || []).map((p) => [p.id, p.name])));
-    pane.append(ael("div", "mu", "إضافة مذخر"), name, prov, actionBtn("+ إضافة مذخر", "sm", async () => {
-      if (!name.value.trim()) { aMsg("اكتب اسم المذخر.", false); return; }
-      const ok = await aWrite(db.from("locations").insert({ org_id: AD.orgId, kind: "warehouse", name: name.value.trim(), province_id: prov.value ? Number(prov.value) : null }).select("id"), "تمت إضافة المذخر ✓");
-      if (ok) { name.value = ""; if (typeof loadWhNames === "function") loadWhNames(); }
-    }));
-    pane.append(ael("div", "mu", "—"));
-  }
-  const list = ael("div"); pane.append(list); list.append(ael("h3", null, "المذاخر"));
-  (AD.d.warehouses || []).forEach((w) => {
-    const n = (AD.d.people || []).filter((p) => p.role === "warehouse" && p.location_id === w.id);
-    const row = ael("div", "row"); row.append(ael("span", null, w.name + (w.province_id ? " – " + aProv(w.province_id) : "")), ael("span", "mu", n.length + " موظف")); list.append(row);
-  });
-  if (!(AD.d.warehouses || []).length) list.append(ael("div", "mu", "لا توجد مذاخر."));
-  const staff = ael("div"); pane.append(staff); staff.append(ael("h3", null, "ربط موظفي المذاخر"));
-  (AD.d.people || []).filter((p) => p.role === "warehouse" && p.is_active).forEach((p) => {
-    const c = ael("div", "oc"); c.append(ael("b", null, p.full_name));
-    if (isAdmin) {
-      const s = asel([["", "— بلا مذخر —"]].concat((AD.d.warehouses || []).map((w) => [w.id, w.name])), p.location_id || "");
-      c.append(s, actionBtn("حفظ", "sm", () => aWrite(db.from("profiles").update({ location_id: s.value || null }).eq("id", p.id).select("id"), "تم الربط ✓")));
-    } else {
-      const w = (AD.d.warehouses || []).find((x) => x.id === p.location_id);
-      c.append(ael("div", "mu", w ? "مذخر: " + w.name : "غير مرتبط"));
-    }
-    staff.append(c);
-  });
-}
-function renderAdminTargets(pane){
-  const reps = (AD.d.people || []).filter((p) => p.role === "rep" && p.is_active);
-  if (!reps.length) { pane.textContent = "لا يوجد مندوبون."; return; }
-  const repSel = asel(reps.map((r) => [r.id, r.full_name]));
-  const monthInput = ael("input"); monthInput.type = "month"; monthInput.value = todayIQ().slice(0, 7);
-  const amtInput = ainp("المبلغ بالدينار", "number");
-  const msg = ael("div", "err");
-  const listBox = ael("div"); listBox.style.marginTop = "12px";
-  async function refreshList(){
-    listBox.textContent = "";
-    listBox.append(ael("h3", null, "الأهداف الحالية"));
-    const rs = await db.from("sales_targets").select("rep_id, month, target_amount").order("month", { ascending: false }).limit(50);
-    if (rs.error) { listBox.append(ael("div", "err", "خطأ: " + rs.error.message)); return; }
-    if (!(rs.data || []).length) { listBox.append(ael("div", "mu", "لا توجد أهداف بعد.")); return; }
-    rs.data.forEach((t) => {
-      const rr = reps.find((x) => x.id === t.rep_id); if (!rr) return;
-      const row = ael("div", "row");
-      row.append(ael("span", null, rr.full_name), ael("span", "mu", t.month.slice(0, 7) + " → " + fmtMoney(t.target_amount)));
-      listBox.append(row);
-    });
-  }
-  const saveBtn = actionBtn("حفظ الهدف", "sm", async () => {
-    if (!amtInput.value || Number(amtInput.value) < 0) { msg.textContent = "أدخل المبلغ."; return; }
-    saveBtn.disabled = true; msg.textContent = "جارٍ الحفظ…";
-    const r = await db.rpc("set_rep_target", { p_rep: repSel.value, p_month: monthInput.value + "-01", p_amount: Number(amtInput.value) });
-    saveBtn.disabled = false;
-    if (r.error) { msg.textContent = "خطأ: " + r.error.message; return; }
-    msg.textContent = "تم حفظ الهدف ✓"; msg.style.color = "var(--ok)";
-    amtInput.value = "";
-    await refreshList();
-  });
-  pane.append(ael("div", "mu", "تحديد هدف شهري لمندوب"), repSel, monthInput, amtInput, saveBtn, msg, listBox);
-  refreshList();
-}
-
-// ===== Scientific Library v0.31 =====
-const LIB = { orgId: null };
-
-async function loadLibraryProducts() {
-  const box = $("libList"); if (!box) return;
-  box.textContent = "جارٍ التحميل...";
-  const r = await db.from("product_documents")
-    .select("id, title, description, file_path, product_id, uploaded_at, products(name)")
-    .eq("is_active", true).order("uploaded_at", { ascending: false });
-  if (r.error) { box.textContent = "خطأ: " + r.error.message; return; }
-  box.textContent = "";
-  if (!r.data.length) { box.textContent = "لا توجد نشرات علمية بعد."; return; }
-  const byProd = {};
-  r.data.forEach((d) => {
-    const pname = d.products ? d.products.name : "—";
-    (byProd[pname] = byProd[pname] || []).push(d);
-  });
-  Object.keys(byProd).sort().forEach((pname) => {
-    const h = document.createElement("h3"); h.textContent = pname; h.style.marginTop = "12px"; box.append(h);
-    byProd[pname].forEach((d) => {
-      const c = document.createElement("div"); c.className = "oc";
-      const t = document.createElement("b"); t.textContent = d.title; c.append(t);
-      if (d.description) { const p = document.createElement("div"); p.className = "mu"; p.textContent = d.description; c.append(p); }
-      const btn = actionBtn("📄 فتح النشرة", "sm", async () => {
-        btn.disabled = true;
-        const { data, error } = await db.storage.from("product-docs").createSignedUrl(d.file_path, 3600);
-        btn.disabled = false;
-        if (error) { alert("تعذر فتح الملف: " + error.message); return; }
-        window.open(data.signedUrl, "_blank");
-      });
-      c.append(btn);
-      box.append(c);
-    });
-  });
-}
-
-async function renderAdminLibrary(pane) {
-  pane.textContent = "";
-  if (!["admin","office"].includes(state.role)) { pane.textContent = "هذه الشاشة للإدارة فقط."; return; }
-  if (!LIB.orgId) {
-    const p = await db.from("profiles").select("org_id").eq("id", state.user.id).single();
-    if (!p.error) LIB.orgId = p.data.org_id;
-  }
-  const r = await db.from("products").select("id, name").eq("is_active", true).order("name");
-  const prodMap = {}; (r.data || []).forEach((p) => { prodMap[p.id] = p.name; });
-  const prodSel = asel((r.data || []).map((p) => [p.id, p.name]));
-  const titleInp = ainp("عنوان النشرة (مثلاً: آلية عمل Lodiva Plus)");
-  const descInp = ainp("وصف قصير (اختياري)");
-  const fileInp = document.createElement("input"); fileInp.type = "file"; fileInp.accept = "application/pdf";
-  const uploadMsg = ael("div", "err");
-  const uploadBtn = actionBtn("📤 رفع النشرة", "sm", async () => {
-    if (!prodSel.value) { uploadMsg.textContent = "اختر منتجاً."; return; }
-    if (!titleInp.value.trim()) { uploadMsg.textContent = "اكتب عنواناً."; return; }
-    if (!fileInp.files || !fileInp.files.length) { uploadMsg.textContent = "اختر ملف PDF."; return; }
-    const file = fileInp.files[0];
-    if (!file.name.toLowerCase().endsWith(".pdf")) { uploadMsg.textContent = "الملف يجب أن يكون PDF."; return; }
-    if (file.size > 10 * 1024 * 1024) { uploadMsg.textContent = "الحجم أكبر من 10MB."; return; }
-    uploadBtn.disabled = true; uploadMsg.textContent = "جارٍ الرفع…";
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const fileName = `${LIB.orgId}/${prodSel.value}/${Date.now()}-${safeName}`;
-    const up = await db.storage.from("product-docs").upload(fileName, file);
-    if (up.error) { uploadMsg.textContent = "خطأ في الرفع: " + up.error.message; uploadBtn.disabled = false; return; }
-    const ins = await db.from("product_documents").insert({
-      org_id: LIB.orgId, product_id: prodSel.value,
-      title: titleInp.value.trim(), description: descInp.value.trim() || null,
-      file_path: fileName, file_size: file.size, uploaded_by: state.user.id
-    }).select("id");
-    uploadBtn.disabled = false;
-    if (ins.error) { uploadMsg.textContent = "خطأ في الحفظ: " + ins.error.message; return; }
-    uploadMsg.textContent = "تم الرفع ✓"; uploadMsg.style.color = "var(--ok)";
-    titleInp.value = ""; descInp.value = ""; fileInp.value = "";
-    renderAdminLibrary(pane);
-  });
-  pane.append(ael("div", "mu", "رفع نشرة جديدة"), prodSel, titleInp, descInp, fileInp, uploadBtn, uploadMsg);
-  pane.append(ael("div", "mu", "—"));
-  const listBox = ael("div"); pane.append(listBox);
-  listBox.append(ael("h3", null, "النشرات المرفوعة"));
-  const docsRes = await db.from("product_documents").select("id, title, description, file_path, product_id, uploaded_at").eq("is_active", true).order("uploaded_at", { ascending: false });
-  if (docsRes.error) { listBox.append(ael("div", "err", "خطأ: " + docsRes.error.message)); return; }
-  if (!(docsRes.data || []).length) { listBox.append(ael("div", "mu", "لا توجد نشرات بعد.")); return; }
-  docsRes.data.forEach((d) => {
-    const c = ael("div", "oc");
-    const h = ael("div", "row");
-    h.append(ael("b", null, d.title), ael("span", "tag", prodMap[d.product_id] || "—"));
-    c.append(h);
-    if (d.description) c.append(ael("div", "mu", d.description));
-    const row = ael("div", "chips");
-    row.append(actionBtn("📄 فتح", "sm ghost", async () => {
-      const { data, error } = await db.storage.from("product-docs").createSignedUrl(d.file_path, 3600);
-      if (error) { alert("خطأ: " + error.message); return; }
-      window.open(data.signedUrl, "_blank");
-    }));
-    row.append(actionBtn("🗑 حذف", "sm danger", async () => {
-      if (!confirm("حذف هذه النشرة نهائياً؟")) return;
-      const del = await db.storage.from("product-docs").remove([d.file_path]);
-      if (del.error) { alert("خطأ: " + del.error.message); return; }
-      await db.from("product_documents").delete().eq("id", d.id);
-      renderAdminLibrary(pane);
-    }));
-    c.append(row);
-    listBox.append(c);
-  });
-}
-
-// ===== UI & Tabs =====
-const ICON = { home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/>', clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9z"/><path d="M9 12h6M9 16h6"/>', box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/>', pin: '<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>', users: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2c3 .3 5 2.5 5 5.8"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>', book: '<path d="M4 4h13a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4z"/><path d="M8 8h8M8 12h8"/>' };
-const svgIcon = (n) => '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ICON[n] + '</svg>';
-const ALL_BOXES = ["taskBox", "portfolioBox", "limitsBox", "adminBox", "repBox", "custBox", "orderBox", "myOrdersBox", "myStockBox", "whBox", "stockBox", "teamBox", "mapBox", "offBox", "monthBox", "orgBox", "reportBox", "libraryBox", "alertBox", "acctBox", "repView"];
-$("acctBox").append($("logoutBtn"), $("appErr"));
-
-function tabsFor(R){
-  const alerts = { id: "alerts", label: "التنبيهات", icon: "bell", boxes: ["alertBox"] };
-  const tasks = { id: "tasks", label: "المهام", icon: "clipboard", boxes: ["taskBox"] };
-  const port = { id: "port", label: "الخطة", icon: "target", boxes: ["portfolioBox"] };
-  if (R === "rep") return [
-    { id: "home", label: "الرئيسية", icon: "home", boxes: ["repBox", "custBox"] }, port, tasks,
-    { id: "library", label: "المكتبة", icon: "book", boxes: ["libraryBox"] },
-    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["orderBox", "myOrdersBox"] }, alerts,
-    { id: "me", label: "حسابي", icon: "user", boxes: ["reportBox", "acctBox"] }];
-  if (R === "warehouse") return [
-    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["whBox"] },
-    { id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] }, alerts,
-    { id: "me", label: "حسابي", icon: "user", boxes: ["acctBox"] }];
-  const tabs = [
-    { id: "team", label: "الفريق", icon: "users", boxes: ["teamBox"] }, tasks,
-    { id: "map", label: "الخريطة", icon: "pin", boxes: ["mapBox"] },
-    { id: "orders", label: "الطلبيات", icon: "clipboard", boxes: ["offBox", "monthBox"] }];
-  if (["admin", "office"].includes(R)) tabs.push({ id: "stock", label: "المخزون", icon: "box", boxes: ["stockBox"] });
-  const moreBoxes = ["admin", "office"].includes(R)
-    ? ["orgBox", "limitsBox", "adminBox", "acctBox"]
-    : ["orgBox", "limitsBox", "custBox", "acctBox"];
-  tabs.push(alerts, { id: "more", label: "المزيد", icon: "menu", boxes: moreBoxes });
-  return tabs;
-}
-
-function buildTabs(){
-  state.tabs = tabsFor(state.role); const nav = $("tabbar"); nav.textContent = "";
-  state.tabs.forEach((t) => { const b = document.createElement("button"); b.className = "tabbtn"; b.dataset.id = t.id; b.innerHTML = svgIcon(t.icon) + "<span>" + t.label + "</span>"; const bd = document.createElement("span"); bd.className = "badge hide"; bd.id = "bd-" + t.id; b.append(bd); b.onclick = () => { state.repMode = false; state.tab = t.id; applyTab(); }; nav.append(b); });
-  show("tabbar", true); if (!state.tabs.some((t) => t.id === state.tab)) state.tab = state.tabs[0].id;
-  if (!getSeen()) setSeen(Date.now()); state.prevSeen = getSeen(); applyTab(); updateBadges();
-}
-function applyTab(){
-  const tab = state.tabs.find((t) => t.id === state.tab) || state.tabs[0];
-  ALL_BOXES.forEach((b) => show(b, state.repMode ? b === "repView" : tab.boxes.includes(b)));
-  const targetVisible = state.role === "rep" && !state.repMode && tab.id === "home" && !!state.targetHasData;
-  show("targetBox", targetVisible);
-  document.querySelectorAll(".tabbtn").forEach((b) => b.classList.toggle("on", !state.repMode && b.dataset.id === tab.id));
-  if (!state.repMode && tab.id === "alerts") markAlertsSeen();
-  if (!state.repMode && tab.boxes.includes("adminBox")) loadAdminData();
-  if (state.role === "rep" && !state.repMode && tab.id === "home") loadTarget();
-  if (state.role === "rep" && !state.repMode && tab.id === "library") loadLibraryProducts();
-  if (map && tab.boxes.includes("mapBox") && !state.repMode) setTimeout(() => { map.invalidateSize(); if (!state.mapFitted) { fitAll(); state.mapFitted = true; } }, 120);
-  window.scrollTo(0, 0);
-}
-function updateBadges(){ const set = (id, n) => { const e = $("bd-" + id); if (!e) return; e.textContent = n > 9 ? "9+" : String(n); e.classList.toggle("hide", !(n > 0)); }; set("alerts", state.unseen); set("orders", state.role === "warehouse" ? state.newOrders : 0); }
-
-// ===== Alerts =====
-const EVT = { new: "طلبية جديدة", preparing: "بدأ التجهيز", released: "تم التخريج", delivered: "تم التسليم", cancelled: "أُلغيت" };
-const seenKey = () => "medrep_seen_" + (state.user ? state.user.id : "");
-const getSeen = () => { try { return Number(localStorage.getItem(seenKey()) || 0); } catch (e) { return 0; } };
-const setSeen = (v) => { try { localStorage.setItem(seenKey(), String(v)); } catch (e) {} };
-async function loadAlerts(){
-  const r = await db.from("order_events").select("id, status, at, actor_id, orders(order_no, rep_id, warehouse_id, customers(name))").order("at", { ascending: false }).limit(40);
-  if (r.error) { $("alertList").textContent = "خطأ في التنبيهات: " + r.error.message; return; }
-  state.alerts = r.data.filter((e) => e.orders); const seen = getSeen(), onTab = state.tab === "alerts" && !state.repMode;
-  state.unseen = onTab ? 0 : state.alerts.filter((e) => e.actor_id !== state.user.id && new Date(e.at).getTime() > seen).length;
-  if (onTab) setSeen(Date.now()); renderAlerts(); updateBadges();
-}
-function markAlertsSeen(){ state.prevSeen = getSeen(); setSeen(Date.now()); state.unseen = 0; updateBadges(); renderAlerts(); }
-function alertText(e){ const o = e.orders, cust = o.customers ? o.customers.name : "", n = "#" + o.order_no, rep = state.names[o.rep_id] || "المندوب"; if (state.role === "rep") return "طلبيتك " + n + " (" + cust + "): " + EVT[e.status]; if (state.role === "warehouse") return e.status === "new" ? "طلبية جديدة " + n + " من " + rep + " إلى " + cust : "الطلبية " + n + " (" + cust + "): " + EVT[e.status]; return rep + " – طلبية " + n + " إلى " + cust + ": " + EVT[e.status]; }
-function renderAlerts(){ const box = $("alertList"); box.textContent = ""; if (!state.alerts.length) { box.textContent = "لا توجد تنبيهات."; return; } state.alerts.forEach((e) => { const fresh = e.actor_id !== state.user.id && new Date(e.at).getTime() > state.prevSeen; const row = document.createElement("div"); row.className = "row"; const a = document.createElement("span"); a.textContent = (fresh ? "● " : "") + alertText(e); if (fresh) a.style.fontWeight = "700"; const b = document.createElement("span"); b.className = "mu"; b.textContent = fmtDT(e.at); row.append(a, b); box.append(row); }); }
-
-db.auth.getSession().then(({ data }) => { if (data.session) showApp(); });
-</script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="./app.js"></script>
   <script src="./pwa-init.js"></script>
 </body>
 </html>

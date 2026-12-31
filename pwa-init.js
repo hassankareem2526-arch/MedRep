@@ -1,53 +1,118 @@
-// === MedRep PWA Init — كل شي هنا ===
-
-// 1. إضافة manifest ديناميكياً (بدون تعديل HTML)
+// === MedRep PWA Init: Service Worker, Connection Status, Updates & Install Prompt ===
 (function () {
-  if (!document.querySelector('link[rel="manifest"]')) {
-    const link = document.createElement('link');
-    link.rel = 'manifest';
-    link.href = './manifest.json';
-    document.head.appendChild(link);
-  }
-})();
+  "use strict";
 
-// 2. تسجيل Service Worker
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js')
-      .then((r) => console.log('SW ok:', r.scope))
-      .catch((e) => console.warn('SW fail:', e));
-  });
-}
+  let deferredPrompt = null;
+  let updateWorker = null;
+  let onlineHideTimer = null;
 
-// 3. مؤشر حالة الاتصال
-(function () {
-  const badge = document.createElement('div');
-  badge.id = 'netBadge';
-  badge.style.cssText = `
-    position: fixed; top: calc(env(safe-area-inset-top, 0px) + 8px);
-    left: 50%; transform: translateX(-50%);
-    padding: 6px 14px; border-radius: 99px;
-    font-size: 12px; font-weight: 700; z-index: 9999;
-    box-shadow: 0 2px 10px rgba(0,0,0,.2);
-    transition: opacity .3s; pointer-events: none;
-    font-family: system-ui, sans-serif;
-  `;
-  document.body.appendChild(badge);
+  // 1. مؤشر حالة الاتصال (يظهر عند الانقطاع ويعرض ومضة تأكيد عند العودة)
+  const netBanner = document.createElement("div");
+  netBanner.id = "netBanner";
+  netBanner.className = "net-banner hide";
+  netBanner.setAttribute("role", "status");
+  netBanner.setAttribute("aria-live", "polite");
+  document.body.appendChild(netBanner);
 
-  function update() {
+  let wasOffline = !navigator.onLine;
+  function updateConnectionUI() {
+    clearTimeout(onlineHideTimer);
     if (navigator.onLine) {
-      badge.style.background = '#15803d';
-      badge.style.color = '#fff';
-      badge.style.opacity = '0';
-      badge.textContent = 'متصل';
+      if (wasOffline) {
+        netBanner.className = "net-banner is-online";
+        netBanner.textContent = "تمت استعادة الاتصال بالإنترنت ✓";
+        onlineHideTimer = setTimeout(() => {
+          netBanner.className = "net-banner hide";
+        }, 3000);
+      } else {
+        netBanner.className = "net-banner hide";
+      }
+      wasOffline = false;
     } else {
-      badge.style.background = '#b45309';
-      badge.style.color = '#fff';
-      badge.style.opacity = '1';
-      badge.textContent = '📴 غير متصل';
+      wasOffline = true;
+      netBanner.className = "net-banner is-offline";
+      netBanner.textContent = "أنت غير متصل — وضع التصفح المؤقت";
     }
   }
-  window.addEventListener('online', update);
-  window.addEventListener('offline', update);
-  update();
+  window.addEventListener("online", updateConnectionUI);
+  window.addEventListener("offline", updateConnectionUI);
+  updateConnectionUI();
+
+  // 2. شريط إشعار التحديث عند توفر نسخة جديدة من التطبيق
+  function showUpdateBanner(worker) {
+    updateWorker = worker;
+    if (document.getElementById("swUpdateBanner")) return;
+    const bar = document.createElement("div");
+    bar.id = "swUpdateBanner";
+    bar.className = "update-banner";
+    const text = document.createElement("span");
+    text.textContent = "تحديث جديد متاح للتطبيق";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "sm";
+    btn.textContent = "تحديث الآن";
+    btn.onclick = () => {
+      if (updateWorker) updateWorker.postMessage({ type: "SKIP_WAITING" });
+    };
+    bar.append(text, btn);
+    document.body.appendChild(bar);
+  }
+
+  // 3. تسجيل Service Worker
+  if ("serviceWorker" in navigator) {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js")
+        .then((reg) => {
+          if (reg.waiting) showUpdateBanner(reg.waiting);
+          reg.addEventListener("updatefound", () => {
+            const newWorker = reg.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener("statechange", () => {
+              if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                showUpdateBanner(newWorker);
+              }
+            });
+          });
+        })
+        .catch((err) => console.warn("SW registration failed:", err));
+    });
+  }
+
+  // 4. دعم تثبيت التطبيق (Install Prompt)
+  function syncInstallButton() {
+    const btn = document.getElementById("installAppBtn");
+    if (!btn) return;
+    const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
+    btn.classList.toggle("hide", !deferredPrompt || isStandalone);
+    btn.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      try {
+        await deferredPrompt.userChoice;
+      } finally {
+        deferredPrompt = null;
+        btn.classList.add("hide");
+      }
+    };
+  }
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    syncInstallButton();
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredPrompt = null;
+    syncInstallButton();
+  });
+
+  document.addEventListener("DOMContentLoaded", syncInstallButton);
 })();
